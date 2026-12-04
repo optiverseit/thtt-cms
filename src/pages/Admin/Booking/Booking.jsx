@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     FaTrash,
     FaEye,
@@ -20,11 +20,77 @@ import {
     initiatePayment,
     getVehicles,
     getPackagesByCategory,
+    // NEW (you must add these two in BackendApi.js - see notes)
+    getTravelPurposes,
+    getRouteVehicleSeats,
 } from "../../../api/BackendApi";
 import "./Booking.css";
 import Navbar from "../../../components/Navbar/Navbar";
 import Sidebar from "../../../components/Sidebar/Sidebar";
 import Pagination from "../../../components/Pagination/Pagination";
+
+// Helper: safely pull an array out of the different API response shapes
+const extractList = (res) => {
+    if (Array.isArray(res?.data?.data?.data)) return res.data.data.data;
+    if (Array.isArray(res?.data?.data)) return res.data.data;
+    if (Array.isArray(res?.data)) return res.data;
+    return [];
+};
+
+// Helper: an rrv (rental_route_vehicle) is a RENTAL when it has a rental, otherwise a seat based ROUTE
+const isRentalOption = (rrv) => Boolean(rrv?.rental || rrv?.rental_id);
+
+const RENTAL_TYPE_LABELS = {
+    ONE_WAY: "One Way",
+    TWO_WAY: "Two Way",
+    PRIVATE: "Private",
+};
+
+const getRouteLabel = (route) => {
+    if (!route) return "-";
+    if (route.from_location && route.to_location) {
+        return `${route.from_location} → ${route.to_location}`;
+    }
+    return route.name || route.title || `Route #${route.id}`;
+};
+
+const getRrvLabel = (rrv) => {
+    if (!rrv) return "-";
+    if (isRentalOption(rrv)) {
+        const r = rrv.rental;
+        const where = r?.from_location && r?.to_location ? `${r.from_location} → ${r.to_location}` : `Rental #${rrv.rental_id ?? rrv.id}`;
+        const price = r?.price != null ? ` - NPR ${Number(r.price).toLocaleString()}` : "";
+        return `${where}${price}`;
+    }
+    const rt = rrv.route;
+    const time = rt?.start_time && rt?.end_time ? ` (${String(rt.start_time).slice(0, 5)} - ${String(rt.end_time).slice(0, 5)})` : "";
+    return `${getRouteLabel(rt)}${time}`;
+};
+
+const emptyApplicant = {
+    full_name: "",
+    email: "",
+    phone_whatsapp: "",
+    nationality: "",
+    pickup_hotel: "",
+    dietary_health_notes: "",
+    document: null,
+};
+
+const emptyVehicleForm = {
+    booking_type: "VEHICLE",
+    vehicle_id: "",
+    booking_mode: "",
+    rental_type: "",
+    rental_route_vehicle_id: "",
+    travel_purpose_id: "",
+    purpose: "",
+    number_of_people: 1,
+    start_date: "",
+    end_date: "",
+    seat_ids: [],
+    applicant: { ...emptyApplicant },
+};
 
 const Booking = () => {
     const [bookings, setBookings] = useState([]);
@@ -42,6 +108,11 @@ const Booking = () => {
     const [vehiclesList, setVehiclesList] = useState([]);
     const [heliPackagesList, setHeliPackagesList] = useState([]);
     const [heliPricingTiersList, setHeliPricingTiersList] = useState([]);
+    const [travelPurposesList, setTravelPurposesList] = useState([]);
+    const [routeSeats, setRouteSeats] = useState([]);
+    const [seatsLoading, setSeatsLoading] = useState(false);
+
+    const today = new Date().toISOString().split("T")[0];
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -93,38 +164,13 @@ const Booking = () => {
         start_date: "",
         end_date: "",
         frontend_total_amount: "",
-        applicant: {
-            full_name: "",
-            email: "",
-            phone_whatsapp: "",
-            nationality: "",
-            pickup_hotel: "",
-            dietary_health_notes: "",
-            document: null,
-        },
+        applicant: { ...emptyApplicant },
     });
 
-    // CREATE VEHICLE BOOKING MODAL & FORM STATE (Package & Pricing Tier removed)
+    // CREATE VEHICLE BOOKING MODAL & FORM STATE (rental / seat based route flow)
     const [showVehicleModal, setShowVehicleModal] = useState(false);
     const [submittingVehicle, setSubmittingVehicle] = useState(false);
-    const [vehicleForm, setVehicleForm] = useState({
-        booking_type: "VEHICLE",
-        vehicle_id: "",
-        route_id: "",
-        number_of_people: 1,
-        start_date: "",
-        end_date: "",
-        frontend_total_amount: "",
-        applicant: {
-            full_name: "",
-            email: "",
-            phone_whatsapp: "",
-            nationality: "",
-            pickup_hotel: "",
-            dietary_health_notes: "",
-            document: null,
-        },
-    });
+    const [vehicleForm, setVehicleForm] = useState({ ...emptyVehicleForm });
 
     // CREATE HELI BOOKING MODAL & FORM STATE
     const [showHeliModal, setShowHeliModal] = useState(false);
@@ -145,36 +191,18 @@ const Booking = () => {
         const fetchInitialOptions = async () => {
             Promise.all([
                 getPackages()
-                    .then((res) => {
-                        const packagesData = Array.isArray(res.data?.data?.data)
-                            ? res.data.data.data
-                            : Array.isArray(res.data?.data)
-                                ? res.data.data
-                                : Array.isArray(res.data)
-                                    ? res.data
-                                    : [];
-                        setPackagesList(packagesData);
-                    })
+                    .then((res) => setPackagesList(extractList(res)))
                     .catch((err) => {
                         console.error("Failed to fetch packages", err);
                         setPackagesList([]);
                     }),
 
                 getVehicles()
-                    .then((resVehicles) => {
-                        const vehiclesData = Array.isArray(resVehicles.data?.data?.data)
-                            ? resVehicles.data.data.data
-                            : Array.isArray(resVehicles.data?.data)
-                                ? resVehicles.data.data
-                                : Array.isArray(resVehicles.data)
-                                    ? res.data
-                                    : [];
-                        setVehiclesList(vehiclesData);
-                    })
+                    .then((resVehicles) => setVehiclesList(extractList(resVehicles)))
                     .catch((err) => {
                         console.error("Failed to fetch vehicles", err);
                         setVehiclesList([]);
-                    })
+                    }),
             ]);
         };
         fetchInitialOptions();
@@ -249,36 +277,101 @@ const Booking = () => {
         }
     }, [createForm.pricing_tier_id, createForm.number_of_people, pricingTiersList]);
 
-    // Get routes for the currently selected vehicle in the modal directly from vehiclesList state without extra API calls
+    // ---------------------------------------------------------------
+    // VEHICLE BOOKING - derived data (no extra API calls for options)
+    // ---------------------------------------------------------------
     const selectedVehicleObj = vehiclesList.find(
         (v) => String(v.id) === String(vehicleForm.vehicle_id)
     );
-    const availableRoutes = Array.isArray(selectedVehicleObj?.routes)
-        ? selectedVehicleObj.routes
-        : [];
 
-    // Automatically calculate total amount for Vehicle Booking based on route price and number of people
+    // All active rental / route links of the selected vehicle
+    const allOptions = useMemo(() => {
+        if (!selectedVehicleObj) return [];
+        const direct =
+            selectedVehicleObj.rental_route_vehicles ??
+            selectedVehicleObj.rentalRouteVehicles;
+        if (Array.isArray(direct)) return direct;
+
+        // Fallback: find any array on the vehicle whose items look like rental/route links
+        const found = Object.values(selectedVehicleObj).find(
+            (v) =>
+                Array.isArray(v) &&
+                v.length > 0 &&
+                v[0] &&
+                typeof v[0] === "object" &&
+                ("rental" in v[0] || "route" in v[0] || "rental_id" in v[0] || "route_id" in v[0])
+        );
+        return Array.isArray(found) ? found : [];
+    }, [selectedVehicleObj]);
+
+    const rentalOptions = useMemo(() => allOptions.filter(isRentalOption), [allOptions]);
+    const routeOptions = useMemo(() => allOptions.filter((o) => !isRentalOption(o)), [allOptions]);
+    const rentalTypes = useMemo(
+        () => [...new Set(rentalOptions.map((o) => o.rental?.rental_type).filter(Boolean))],
+        [rentalOptions]
+    );
+
+    // Options shown in the last dropdown, depending on the chosen mode / rental type
+    const availableOptions =
+        vehicleForm.booking_mode === "RENTAL"
+            ? rentalOptions.filter(
+                (o) => !vehicleForm.rental_type || o.rental?.rental_type === vehicleForm.rental_type
+            )
+            : vehicleForm.booking_mode === "ROUTE"
+                ? routeOptions
+                : [];
+
+    const selectedOption = allOptions.find(
+        (o) => String(o.id) === String(vehicleForm.rental_route_vehicle_id)
+    );
+    const optionIsRental = isRentalOption(selectedOption);
+    const optionIsRoute = Boolean(selectedOption) && !optionIsRental;
+
+    const rentalType = selectedOption?.rental?.rental_type;
+    const endDateRequired = optionIsRental && ["TWO_WAY", "PRIVATE"].includes(rentalType);
+    const endDateDisabled = optionIsRoute || (optionIsRental && rentalType === "ONE_WAY");
+
+    // Fetch seats for a seat based route on the selected travel date
     useEffect(() => {
-        if (vehicleForm.route_id) {
-            const selectedRoute = availableRoutes.find(
-                (route) => String(route.id) === String(vehicleForm.route_id)
-            );
-            if (selectedRoute && selectedRoute.price) {
-                const unitPrice = Number(selectedRoute.price) || 0;
-                const peopleCount = Number(vehicleForm.number_of_people) || 1;
-                const calculatedTotal = unitPrice * peopleCount;
-                setVehicleForm((prev) => ({
-                    ...prev,
-                    frontend_total_amount: calculatedTotal,
-                }));
-            }
-        } else {
-            setVehicleForm((prev) => ({
-                ...prev,
-                frontend_total_amount: "",
-            }));
+        if (!showVehicleModal || !optionIsRoute || !vehicleForm.start_date) {
+            setRouteSeats([]);
+            return;
         }
-    }, [vehicleForm.route_id, vehicleForm.number_of_people, vehiclesList, availableRoutes]);
+        let cancelled = false;
+        setSeatsLoading(true);
+        getRouteVehicleSeats(selectedOption.id, vehicleForm.start_date)
+            .then((res) => {
+                if (!cancelled) setRouteSeats(extractList(res));
+            })
+            .catch((err) => {
+                console.error("Failed to fetch seats", err);
+                if (!cancelled) setRouteSeats([]);
+            })
+            .finally(() => {
+                if (!cancelled) setSeatsLoading(false);
+            });
+        return () => {
+            cancelled = true;
+        };
+    }, [showVehicleModal, optionIsRoute, selectedOption?.id, vehicleForm.start_date]);
+
+    const selectedSeats = routeSeats.filter((s) =>
+        vehicleForm.seat_ids.includes(s.id)
+    );
+
+    // Rental => whole vehicle price (NOT multiplied by people)
+    // Route  => sum of selected seat prices
+    const vehicleTotal = useMemo(() => {
+        if (optionIsRental) return Number(selectedOption?.rental?.price) || 0;
+        if (optionIsRoute) {
+            return selectedSeats.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
+        }
+        return "";
+    }, [optionIsRental, optionIsRoute, selectedOption, selectedSeats]);
+
+    const vehiclePeopleCount = optionIsRoute
+        ? vehicleForm.seat_ids.length
+        : Number(vehicleForm.number_of_people) || 1;
 
     // Automatically initialize heli travellers array when number of people changes
     useEffect(() => {
@@ -342,15 +435,7 @@ const Booking = () => {
             start_date: "",
             end_date: "",
             frontend_total_amount: "",
-            applicant: {
-                full_name: "",
-                email: "",
-                phone_whatsapp: "",
-                nationality: "",
-                pickup_hotel: "",
-                dietary_health_notes: "",
-                document: null,
-            },
+            applicant: { ...emptyApplicant },
         });
         setPricingTiersList([]);
         setShowCreateModal(true);
@@ -361,26 +446,22 @@ const Booking = () => {
         setShowCreateModal(false);
     };
 
-    const handleOpenVehicleModal = () => {
+    const handleOpenVehicleModal = async () => {
         setVehicleForm({
-            booking_type: "VEHICLE",
-            vehicle_id: "",
-            route_id: "",
-            number_of_people: 1,
-            start_date: "",
-            end_date: "",
-            frontend_total_amount: "",
-            applicant: {
-                full_name: "",
-                email: "",
-                phone_whatsapp: "",
-                nationality: "",
-                pickup_hotel: "",
-                dietary_health_notes: "",
-                document: null,
-            },
+            ...emptyVehicleForm,
+            seat_ids: [],
+            applicant: { ...emptyApplicant },
         });
+        setRouteSeats([]);
         setShowVehicleModal(true);
+
+        try {
+            const res = await getTravelPurposes();
+            setTravelPurposesList(extractList(res));
+        } catch (err) {
+            console.error("Failed to fetch travel purposes", err);
+            setTravelPurposesList([]);
+        }
     };
 
     const handleCloseVehicleModal = () => {
@@ -418,14 +499,7 @@ const Booking = () => {
 
         try {
             const res = await getPackagesByCategory("Heli Services");
-            const packagesData = Array.isArray(res.data?.data?.data)
-                ? res.data.data.data
-                : Array.isArray(res.data?.data)
-                    ? res.data.data
-                    : Array.isArray(res.data)
-                        ? res.data
-                        : [];
-            setHeliPackagesList(packagesData);
+            setHeliPackagesList(extractList(res));
         } catch (err) {
             console.error("Failed to fetch heli packages by category", err);
             setHeliPackagesList([]);
@@ -459,14 +533,46 @@ const Booking = () => {
         }));
     };
 
+    // VEHICLE HANDLERS
     const handleVehicleInputChange = (e) => {
         const { name, value } = e.target;
         setVehicleForm((prev) => {
             const updated = { ...prev, [name]: value };
+            if (name === "vehicle_id" || name === "booking_mode" || name === "rental_type") {
+                updated.rental_route_vehicle_id = "";
+                updated.seat_ids = [];
+                updated.end_date = "";
+                updated.number_of_people = 1;
+            }
             if (name === "vehicle_id") {
-                updated.route_id = "";
+                updated.booking_mode = "";
+                updated.rental_type = "";
+            }
+            if (name === "booking_mode") {
+                updated.rental_type = "";
+            }
+            if (name === "rental_route_vehicle_id") {
+                updated.seat_ids = [];
+                updated.end_date = "";
+                updated.number_of_people = 1;
+            }
+            if (name === "start_date") {
+                updated.seat_ids = [];
             }
             return updated;
+        });
+    };
+
+    const handleToggleSeat = (seat) => {
+        if (seat.is_booked) return;
+        setVehicleForm((prev) => {
+            const exists = prev.seat_ids.includes(seat.id);
+            return {
+                ...prev,
+                seat_ids: exists
+                    ? prev.seat_ids.filter((id) => id !== seat.id)
+                    : [...prev.seat_ids, seat.id],
+            };
         });
     };
 
@@ -581,17 +687,47 @@ const Booking = () => {
 
     const handleVehicleFormSubmit = async (e) => {
         e.preventDefault();
+
+        if (!selectedOption) {
+            Swal.fire({
+                icon: "warning",
+                title: "Select an option",
+                text: "Please select a rental or route for the vehicle.",
+                confirmButtonColor: "#351255",
+            });
+            return;
+        }
+
+        if (optionIsRoute && vehicleForm.seat_ids.length === 0) {
+            Swal.fire({
+                icon: "warning",
+                title: "Select seats",
+                text: "Please select at least one seat.",
+                confirmButtonColor: "#351255",
+            });
+            return;
+        }
+
         setSubmittingVehicle(true);
 
         const formData = new FormData();
-        formData.append("booking_type", vehicleForm.booking_type);
-        formData.append("number_of_people", vehicleForm.number_of_people);
+        formData.append("booking_type", "VEHICLE");
+        formData.append("number_of_people", vehiclePeopleCount);
         formData.append("start_date", vehicleForm.start_date);
-        if (vehicleForm.end_date) formData.append("end_date", vehicleForm.end_date);
-        formData.append("frontend_total_amount", vehicleForm.frontend_total_amount);
+        if (vehicleForm.end_date && !endDateDisabled) {
+            formData.append("end_date", vehicleForm.end_date);
+        }
+        formData.append("frontend_total_amount", vehicleTotal === "" ? 0 : vehicleTotal);
 
-        if (vehicleForm.vehicle_id) formData.append("vehicle_id", vehicleForm.vehicle_id);
-        if (vehicleForm.route_id) formData.append("route_id", vehicleForm.route_id);
+        formData.append("rental_route_vehicle_id", vehicleForm.rental_route_vehicle_id);
+        formData.append("travel_purpose_id", vehicleForm.travel_purpose_id);
+        if (vehicleForm.purpose) formData.append("purpose", vehicleForm.purpose);
+
+        if (optionIsRoute) {
+            vehicleForm.seat_ids.forEach((seatId, i) => {
+                formData.append(`seat_ids[${i}]`, seatId);
+            });
+        }
 
         Object.keys(vehicleForm.applicant).forEach((key) => {
             if (vehicleForm.applicant[key] !== null && vehicleForm.applicant[key] !== "") {
@@ -627,10 +763,15 @@ const Booking = () => {
             }
         } catch (error) {
             console.error("Vehicle booking create error:", error);
+            const errors = error.response?.data?.errors;
+            const firstError = errors ? Object.values(errors)[0]?.[0] : null;
             Swal.fire({
                 icon: "error",
                 title: "Failed",
-                text: error.response?.data?.message || "Unable to create vehicle booking.",
+                text:
+                    firstError ||
+                    error.response?.data?.message ||
+                    "Unable to create vehicle booking.",
                 confirmButtonColor: "#351255",
             });
         } finally {
@@ -940,9 +1081,14 @@ const Booking = () => {
         return `NPR ${Number(amount).toLocaleString()}`;
     };
 
+    // Vehicle info now comes from transports -> rental_route_vehicle -> vehicle
     const getVehicleId = (booking) => {
-        const transport = booking.transports?.find((item) => item.vehicle_id);
-        return transport?.vehicle_id ?? "null";
+        const transport = booking.transports?.find(
+            (item) => item.rental_route_vehicle?.vehicle
+        );
+        const vehicle = transport?.rental_route_vehicle?.vehicle;
+        if (!vehicle) return "null";
+        return vehicle.name || vehicle.title || `#${vehicle.id}`;
     };
 
     const getHeliId = (booking) => {
@@ -970,6 +1116,8 @@ const Booking = () => {
             <strong>{value ?? "-"}</strong>
         </div>
     );
+
+    const labelStyle = { display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" };
 
     return (
         <div className="dashboard-layout">
@@ -1041,7 +1189,7 @@ const Booking = () => {
                                             <th>Type</th>
                                             <th>Package Name</th>
                                             <th>Pricing Tier</th>
-                                            <th>Vehicle ID</th>
+                                            <th>Vehicle</th>
                                             <th>Heli ID</th>
                                             <th>People</th>
                                             <th>Travel Date</th>
@@ -1185,29 +1333,20 @@ const Booking = () => {
 
                         <div className="booking-modal-body">
                             <div className="booking-modal-summary">
-                                {renderDetailField(
-                                    "Booking ID",
-                                    statusBooking.id
-                                )}
+                                {renderDetailField("Booking ID", statusBooking.id)}
 
-                                {renderDetailField(
-                                    "Booking Type",
-                                    statusBooking.booking_type
-                                )}
+                                {renderDetailField("Booking Type", statusBooking.booking_type)}
 
                                 {renderDetailField(
                                     "Total Amount",
-                                    formatAmount(
-                                        statusBooking.total_amount
-                                    )
+                                    formatAmount(statusBooking.total_amount)
                                 )}
 
                                 {renderDetailField(
                                     "Payment Provider",
                                     getPayLaterPayment(statusBooking)
                                         ? "PAYLATER"
-                                        : statusBooking.payments?.[0]
-                                            ?.provider || "-"
+                                        : statusBooking.payments?.[0]?.provider || "-"
                                 )}
                             </div>
 
@@ -1309,12 +1448,9 @@ const Booking = () => {
                                             marginTop: "8px",
                                         }}
                                     >
-                                        {statusBooking.payment_status ===
-                                            "PAID"
+                                        {statusBooking.payment_status === "PAID"
                                             ? "This booking is already paid. Payment status cannot be changed."
-                                            : canEditPaymentStatus(
-                                                statusBooking
-                                            )
+                                            : canEditPaymentStatus(statusBooking)
                                                 ? "Payment status can be updated because this is an unpaid PAYLATER booking."
                                                 : "Payment status can only be updated for unpaid PAYLATER bookings."}
                                     </p>
@@ -1358,15 +1494,11 @@ const Booking = () => {
                                         background: "#351255",
                                         color: "#fff",
                                         fontWeight: 600,
-                                        cursor: savingStatus
-                                            ? "not-allowed"
-                                            : "pointer",
+                                        cursor: savingStatus ? "not-allowed" : "pointer",
                                         opacity: savingStatus ? 0.6 : 1,
                                     }}
                                 >
-                                    {savingStatus
-                                        ? "Saving..."
-                                        : "Save Changes"}
+                                    {savingStatus ? "Saving..." : "Save Changes"}
                                 </button>
                             </div>
                         </div>
@@ -1375,7 +1507,7 @@ const Booking = () => {
             )}
 
             {/* =====================================================
-                PACKAGE BOOKING DETAIL MODAL (Restored to exact previous structure)
+                BOOKING DETAIL MODAL (Package + Vehicle)
             ===================================================== */}
             {showDetailModal && selectedDetailBooking && (
                 <div
@@ -1406,83 +1538,102 @@ const Booking = () => {
 
                         <div className="booking-modal-body">
                             <div className="booking-modal-summary">
-                                {renderDetailField(
-                                    "Booking ID",
-                                    selectedDetailBooking.id
+                                {renderDetailField("Booking ID", selectedDetailBooking.id)}
+
+                                {renderDetailField("Booking Reference", selectedDetailBooking.booking_reference)}
+
+                                {renderDetailField("Booking Type", selectedDetailBooking.booking_type)}
+
+                                {selectedDetailBooking.booking_type !== "VEHICLE" && (
+                                    <>
+                                        {renderDetailField("Package", selectedDetailBooking.package?.title)}
+
+                                        {renderDetailField("Pricing Tier", selectedDetailBooking.pricing_tier?.service)}
+
+                                        {renderDetailField("Age Group", selectedDetailBooking.pricing_tier?.age_group)}
+                                    </>
                                 )}
 
-                                {renderDetailField(
-                                    "Booking Reference",
-                                    selectedDetailBooking.booking_reference
-                                )}
+                                {renderDetailField("Number of People", selectedDetailBooking.number_of_people)}
 
-                                {renderDetailField(
-                                    "Booking Type",
-                                    selectedDetailBooking.booking_type
-                                )}
+                                {renderDetailField("Start Date", formatDate(selectedDetailBooking.start_date))}
 
-                                {renderDetailField(
-                                    "Package",
-                                    selectedDetailBooking.package?.title
-                                )}
+                                {renderDetailField("End Date", formatDate(selectedDetailBooking.end_date))}
 
-                                {renderDetailField(
-                                    "Pricing Tier",
-                                    selectedDetailBooking.pricing_tier
-                                        ?.service
-                                )}
+                                {renderDetailField("Total Amount", formatAmount(selectedDetailBooking.total_amount))}
 
-                                {renderDetailField(
-                                    "Age Group",
-                                    selectedDetailBooking.pricing_tier
-                                        ?.age_group
-                                )}
+                                {renderDetailField("Status", selectedDetailBooking.status)}
 
-                                {renderDetailField(
-                                    "Number of People",
-                                    selectedDetailBooking.number_of_people
-                                )}
-
-                                {renderDetailField(
-                                    "Start Date",
-                                    formatDate(
-                                        selectedDetailBooking.start_date
-                                    )
-                                )}
-
-                                {renderDetailField(
-                                    "End Date",
-                                    formatDate(
-                                        selectedDetailBooking.end_date
-                                    )
-                                )}
-
-                                {renderDetailField(
-                                    "Total Amount",
-                                    formatAmount(
-                                        selectedDetailBooking.total_amount
-                                    )
-                                )}
-
-                                {renderDetailField(
-                                    "Status",
-                                    selectedDetailBooking.status
-                                )}
-
-                                {renderDetailField(
-                                    "Payment Status",
-                                    selectedDetailBooking.payment_status
-                                )}
+                                {renderDetailField("Payment Status", selectedDetailBooking.payment_status)}
                             </div>
+
+                            {/* VEHICLE / TRANSPORT DETAILS */}
+                            {selectedDetailBooking.booking_type === "VEHICLE" &&
+                                selectedDetailBooking.transports?.length > 0 && (
+                                    <div style={{ marginTop: "24px" }}>
+                                        <h3 style={{ marginBottom: "15px", color: "#351255" }}>
+                                            Vehicle Details
+                                        </h3>
+
+                                        {(() => {
+                                            const transports = selectedDetailBooking.transports;
+                                            const first = transports[0];
+                                            const rrv = first?.rental_route_vehicle;
+                                            const vehicle = rrv?.vehicle;
+                                            const rentalBooking = isRentalOption(rrv);
+                                            const seatNumbers = transports
+                                                .map((t) =>
+                                                    t.seat
+                                                        ? t.seat.seat_name ?? `#${t.seat.id}`
+                                                        : null
+                                                )
+                                                .filter(Boolean);
+
+                                            return (
+                                                <div className="booking-modal-summary">
+                                                    {renderDetailField(
+                                                        "Vehicle",
+                                                        vehicle?.name || vehicle?.title || (vehicle ? `Vehicle #${vehicle.id}` : "-")
+                                                    )}
+                                                    {renderDetailField("Booking Mode", rentalBooking ? "Rental (whole vehicle)" : "Seat based route")}
+                                                    {rentalBooking
+                                                        ? renderDetailField(
+                                                            "Rental Type",
+                                                            rrv?.rental?.rental_type
+                                                                ? String(rrv.rental.rental_type).replace("_", " ")
+                                                                : "-"
+                                                        )
+                                                        : renderDetailField("Route", getRouteLabel(rrv?.route))}
+                                                    {!rentalBooking &&
+                                                        renderDetailField(
+                                                            "Seats",
+                                                            seatNumbers.length ? seatNumbers.join(", ") : "-"
+                                                        )}
+                                                    {renderDetailField(
+                                                        "Travel Purpose",
+                                                        first?.travel_purpose?.name ||
+                                                        first?.travel_purpose?.title ||
+                                                        "-"
+                                                    )}
+                                                    {renderDetailField("Purpose Note", first?.purpose)}
+                                                    {renderDetailField(
+                                                        "Transport Amount",
+                                                        formatAmount(
+                                                            transports.reduce(
+                                                                (sum, t) => sum + (Number(t.amount) || 0),
+                                                                0
+                                                            )
+                                                        )
+                                                    )}
+                                                </div>
+                                            );
+                                        })()}
+                                    </div>
+                                )}
 
                             {/* USER DETAILS */}
                             <div style={{ marginTop: "24px" }}>
-                                <h3
-                                    style={{
-                                        marginBottom: "15px",
-                                        color: "#351255",
-                                    }}
-                                >
+                                <h3 style={{ marginBottom: "15px", color: "#351255" }}>
                                     User Details
                                 </h3>
 
@@ -1490,180 +1641,103 @@ const Booking = () => {
                                     {renderDetailField(
                                         "Name",
                                         [
-                                            selectedDetailBooking.user
-                                                ?.first_name,
-                                            selectedDetailBooking.user
-                                                ?.middle_name,
-                                            selectedDetailBooking.user
-                                                ?.last_name,
+                                            selectedDetailBooking.user?.first_name,
+                                            selectedDetailBooking.user?.middle_name,
+                                            selectedDetailBooking.user?.last_name,
                                         ]
                                             .filter(Boolean)
                                             .join(" ") || "-"
                                     )}
 
-                                    {renderDetailField(
-                                        "Email",
-                                        selectedDetailBooking.user?.email
-                                    )}
+                                    {renderDetailField("Email", selectedDetailBooking.user?.email)}
 
                                     {renderDetailField(
                                         "Phone",
-                                        `${selectedDetailBooking.user
-                                            ?.country_code || ""
-                                        }${selectedDetailBooking.user
-                                            ?.phone || "-"
-                                        }`
+                                        `${selectedDetailBooking.user?.country_code || ""}${selectedDetailBooking.user?.phone || "-"}`
                                     )}
 
-                                    {renderDetailField(
-                                        "Gender",
-                                        selectedDetailBooking.user?.gender
-                                    )}
+                                    {renderDetailField("Gender", selectedDetailBooking.user?.gender)}
 
                                     {renderDetailField(
                                         "Date of Birth",
-                                        selectedDetailBooking.user
-                                            ?.date_of_birth
-                                            ? formatDate(
-                                                selectedDetailBooking.user
-                                                    .date_of_birth
-                                            )
+                                        selectedDetailBooking.user?.date_of_birth
+                                            ? formatDate(selectedDetailBooking.user.date_of_birth)
                                             : "-"
                                     )}
 
-                                    {renderDetailField(
-                                        "Nationality",
-                                        selectedDetailBooking.user
-                                            ?.nationality
-                                    )}
+                                    {renderDetailField("Nationality", selectedDetailBooking.user?.nationality)}
 
-                                    {renderDetailField(
-                                        "Address",
-                                        selectedDetailBooking.user?.address
-                                    )}
+                                    {renderDetailField("Address", selectedDetailBooking.user?.address)}
 
-                                    {renderDetailField(
-                                        "City",
-                                        selectedDetailBooking.user?.city
-                                    )}
+                                    {renderDetailField("City", selectedDetailBooking.user?.city)}
 
-                                    {renderDetailField(
-                                        "State",
-                                        selectedDetailBooking.user?.state
-                                    )}
+                                    {renderDetailField("State", selectedDetailBooking.user?.state)}
 
-                                    {renderDetailField(
-                                        "Country",
-                                        selectedDetailBooking.user?.country
-                                    )}
+                                    {renderDetailField("Country", selectedDetailBooking.user?.country)}
 
-                                    {renderDetailField(
-                                        "Postal Code",
-                                        selectedDetailBooking.user
-                                            ?.postal_code
-                                    )}
+                                    {renderDetailField("Postal Code", selectedDetailBooking.user?.postal_code)}
                                 </div>
                             </div>
 
-                            {/* PACKAGE APPLICANT DETAILS */}
-                            {selectedDetailBooking.package_applicants
-                                ?.length > 0 && (
-                                    <div style={{ marginTop: "24px" }}>
-                                        <h3
-                                            style={{
-                                                marginBottom: "15px",
-                                                color: "#351255",
-                                            }}
-                                        >
-                                            Applicant Details
-                                        </h3>
+                            {/* APPLICANT DETAILS */}
+                            {selectedDetailBooking.package_applicants?.length > 0 && (
+                                <div style={{ marginTop: "24px" }}>
+                                    <h3 style={{ marginBottom: "15px", color: "#351255" }}>
+                                        Applicant Details
+                                    </h3>
 
-                                        {selectedDetailBooking.package_applicants.map(
-                                            (applicant, index) => (
-                                                <div
-                                                    key={applicant.id || index}
-                                                    style={{
-                                                        marginBottom: "18px",
-                                                    }}
-                                                >
-                                                    {selectedDetailBooking
-                                                        .package_applicants
-                                                        .length > 1 && (
-                                                            <h4
-                                                                style={{
-                                                                    marginBottom:
-                                                                        "10px",
-                                                                    color: "#351255",
-                                                                }}
-                                                            >
-                                                                Applicant {index + 1}
-                                                            </h4>
-                                                        )}
+                                    {selectedDetailBooking.package_applicants.map(
+                                        (applicant, index) => (
+                                            <div
+                                                key={applicant.id || index}
+                                                style={{ marginBottom: "18px" }}
+                                            >
+                                                {selectedDetailBooking.package_applicants.length > 1 && (
+                                                    <h4 style={{ marginBottom: "10px", color: "#351255" }}>
+                                                        Applicant {index + 1}
+                                                    </h4>
+                                                )}
 
-                                                    <div className="booking-modal-summary">
-                                                        {renderDetailField(
-                                                            "Full Name",
-                                                            applicant.full_name
-                                                        )}
+                                                <div className="booking-modal-summary">
+                                                    {renderDetailField("Full Name", applicant.full_name)}
 
-                                                        {renderDetailField(
-                                                            "Email Address",
-                                                            applicant.email
-                                                        )}
+                                                    {renderDetailField("Email Address", applicant.email)}
 
-                                                        {renderDetailField(
-                                                            "Phone / WhatsApp",
-                                                            applicant.phone_whatsapp
-                                                        )}
+                                                    {renderDetailField("Phone / WhatsApp", applicant.phone_whatsapp)}
 
-                                                        {renderDetailField(
-                                                            "Travel Date",
-                                                            formatDate(
-                                                                selectedDetailBooking.start_date
-                                                            )
-                                                        )}
-
-                                                        {renderDetailField(
-                                                            "Nationality",
-                                                            applicant.nationality
-                                                        )}
-
-                                                        {renderDetailField(
-                                                            "Pickup / Hotel in Nepal",
-                                                            applicant.pickup_hotel
-                                                        )}
-
-                                                        {renderDetailField(
-                                                            "Dietary / Health Notes",
-                                                            applicant.dietary_health_notes
-                                                        )}
-                                                    </div>
-
-                                                    {applicant.document && (
-                                                        <div
-                                                            className="booking-document-files"
-                                                            style={{
-                                                                marginTop: "12px",
-                                                            }}
-                                                        >
-                                                            <a
-                                                                href={
-                                                                    applicant.document
-                                                                }
-                                                                target="_blank"
-                                                                rel="noreferrer"
-                                                                className="booking-document-link"
-                                                            >
-                                                                <FaExternalLinkAlt />
-                                                                Applicant Document
-                                                            </a>
-                                                        </div>
+                                                    {renderDetailField(
+                                                        "Travel Date",
+                                                        formatDate(selectedDetailBooking.start_date)
                                                     )}
+
+                                                    {renderDetailField("Nationality", applicant.nationality)}
+
+                                                    {renderDetailField("Pickup / Hotel in Nepal", applicant.pickup_hotel)}
+
+                                                    {renderDetailField("Dietary / Health Notes", applicant.dietary_health_notes)}
                                                 </div>
-                                            )
-                                        )}
-                                    </div>
-                                )}
+
+                                                {applicant.document && (
+                                                    <div
+                                                        className="booking-document-files"
+                                                        style={{ marginTop: "12px" }}
+                                                    >
+                                                        <a
+                                                            href={applicant.document}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="booking-document-link"
+                                                        >
+                                                            <FaExternalLinkAlt />
+                                                            Applicant Document
+                                                        </a>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -1701,25 +1775,13 @@ const Booking = () => {
 
                         <div className="booking-modal-body">
                             <div className="booking-modal-summary">
-                                {renderDetailField(
-                                    "Booking ID",
-                                    selectedBooking.id
-                                )}
+                                {renderDetailField("Booking ID", selectedBooking.id)}
 
-                                {renderDetailField(
-                                    "Package ID",
-                                    selectedBooking.package_id
-                                )}
+                                {renderDetailField("Package ID", selectedBooking.package_id)}
 
-                                {renderDetailField(
-                                    "Passengers",
-                                    selectedBooking.number_of_people
-                                )}
+                                {renderDetailField("Passengers", selectedBooking.number_of_people)}
 
-                                {renderDetailField(
-                                    "Start Date",
-                                    formatDate(selectedBooking.start_date)
-                                )}
+                                {renderDetailField("Start Date", formatDate(selectedBooking.start_date))}
                             </div>
 
                             {documentLoading ? (
@@ -1729,8 +1791,7 @@ const Booking = () => {
                                 </div>
                             ) : heliDocuments.length === 0 ? (
                                 <div className="booking-document-empty">
-                                    No traveller documents found for this
-                                    booking.
+                                    No traveller documents found for this booking.
                                 </div>
                             ) : (
                                 <div className="booking-traveller-list">
@@ -1741,15 +1802,9 @@ const Booking = () => {
                                         >
                                             <div className="booking-traveller-header">
                                                 <div>
-                                                    <span>
-                                                        Traveller{" "}
-                                                        {index + 1}
-                                                    </span>
+                                                    <span>Traveller {index + 1}</span>
 
-                                                    <h3>
-                                                        {document.name ||
-                                                            "Unnamed Traveller"}
-                                                    </h3>
+                                                    <h3>{document.name || "Unnamed Traveller"}</h3>
                                                 </div>
 
                                                 <span className="booking-traveller-number">
@@ -1758,66 +1813,40 @@ const Booking = () => {
                                             </div>
 
                                             <div className="booking-traveller-info">
-                                                {renderDetailField(
-                                                    "Name",
-                                                    document.name
-                                                )}
+                                                {renderDetailField("Name", document.name)}
 
-                                                {renderDetailField(
-                                                    "Nationality",
-                                                    document.nationality
-                                                )}
+                                                {renderDetailField("Nationality", document.nationality)}
 
-                                                {renderDetailField(
-                                                    "Identity Number",
-                                                    document.identity_number
-                                                )}
+                                                {renderDetailField("Identity Number", document.identity_number)}
 
                                                 {renderDetailField(
                                                     "Weight",
-                                                    document.weight != null
-                                                        ? `${document.weight} kg`
-                                                        : "-"
+                                                    document.weight != null ? `${document.weight} kg` : "-"
                                                 )}
 
                                                 {renderDetailField(
                                                     "Luggage",
-                                                    document.luggage != null
-                                                        ? `${document.luggage} kg`
-                                                        : "-"
+                                                    document.luggage != null ? `${document.luggage} kg` : "-"
                                                 )}
 
-                                                {renderDetailField(
-                                                    "Email Address",
-                                                    document.email
-                                                )}
+                                                {renderDetailField("Email Address", document.email)}
 
-                                                {renderDetailField(
-                                                    "WhatsApp Phone Number",
-                                                    document.whatsapp_phone
-                                                )}
+                                                {renderDetailField("WhatsApp Phone Number", document.whatsapp_phone)}
 
                                                 {renderDetailField(
                                                     "Preferred Flight Date",
                                                     document.preferred_flight_date
-                                                        ? formatDate(
-                                                            document.preferred_flight_date
-                                                        )
+                                                        ? formatDate(document.preferred_flight_date)
                                                         : "-"
                                                 )}
 
-                                                {renderDetailField(
-                                                    "Pickup Hotel in Kathmandu / Pokhara",
-                                                    document.pickup_hotel
-                                                )}
+                                                {renderDetailField("Pickup Hotel in Kathmandu / Pokhara", document.pickup_hotel)}
                                             </div>
 
                                             <div className="booking-document-files">
                                                 {document.passport_nid_image && (
                                                     <a
-                                                        href={
-                                                            document.passport_nid_image
-                                                        }
+                                                        href={document.passport_nid_image}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="booking-document-link"
@@ -1829,9 +1858,7 @@ const Booking = () => {
 
                                                 {document.pp_size_photo && (
                                                     <a
-                                                        href={
-                                                            document.pp_size_photo
-                                                        }
+                                                        href={document.pp_size_photo}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="booking-document-link"
@@ -1843,9 +1870,7 @@ const Booking = () => {
 
                                                 {document.confirmed_flight_ticket_image && (
                                                     <a
-                                                        href={
-                                                            document.confirmed_flight_ticket_image
-                                                        }
+                                                        href={document.confirmed_flight_ticket_image}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="booking-document-link"
@@ -1857,9 +1882,7 @@ const Booking = () => {
 
                                                 {document.travel_insurance_image && (
                                                     <a
-                                                        href={
-                                                            document.travel_insurance_image
-                                                        }
+                                                        href={document.travel_insurance_image}
                                                         target="_blank"
                                                         rel="noreferrer"
                                                         className="booking-document-link"
@@ -1991,31 +2014,31 @@ const Booking = () => {
                                 <h3 style={{ color: "#351255", fontSize: "14px", marginBottom: "12px" }}>Package Applicant Details</h3>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Full Name *</label>
+                                        <label style={labelStyle}>Full Name *</label>
                                         <input type="text" name="full_name" placeholder="Full Name *" value={createForm.applicant.full_name} onChange={handleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Email Address *</label>
+                                        <label style={labelStyle}>Email Address *</label>
                                         <input type="email" name="email" placeholder="Email Address *" value={createForm.applicant.email} onChange={handleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Phone / WhatsApp *</label>
+                                        <label style={labelStyle}>Phone / WhatsApp *</label>
                                         <input type="text" name="phone_whatsapp" placeholder="Phone / WhatsApp *" value={createForm.applicant.phone_whatsapp} onChange={handleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Nationality *</label>
+                                        <label style={labelStyle}>Nationality *</label>
                                         <input type="text" name="nationality" placeholder="Nationality *" value={createForm.applicant.nationality} onChange={handleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Pickup Hotel</label>
+                                        <label style={labelStyle}>Pickup Hotel</label>
                                         <input type="text" name="pickup_hotel" placeholder="Pickup Hotel" value={createForm.applicant.pickup_hotel} onChange={handleApplicantInputChange} />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Document</label>
+                                        <label style={labelStyle}>Document</label>
                                         <input type="file" onChange={handleApplicantFileChange} accept="image/*,.pdf" />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px", gridColumn: "span 2" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Dietary / Health Notes</label>
+                                        <label style={labelStyle}>Dietary / Health Notes</label>
                                         <textarea
                                             name="dietary_health_notes"
                                             placeholder="Dietary / Health Notes"
@@ -2041,7 +2064,9 @@ const Booking = () => {
                 </div>
             )}
 
-            {/* CREATE VEHICLE BOOKING MODAL */}
+            {/* =====================================================
+                CREATE VEHICLE BOOKING MODAL (Rental / Seat based route)
+            ===================================================== */}
             {showVehicleModal && (
                 <div className="modal-overlay">
                     <div className="modal-card" style={{ maxWidth: "700px", maxHeight: "90vh", display: "flex", flexDirection: "column" }}>
@@ -2067,18 +2092,6 @@ const Booking = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Number of People *</label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        name="number_of_people"
-                                        value={vehicleForm.number_of_people}
-                                        onChange={handleVehicleInputChange}
-                                        required
-                                    />
-                                </div>
-
-                                <div className="form-group">
                                     <label>Select Vehicle *</label>
                                     <select
                                         name="vehicle_id"
@@ -2097,31 +2110,129 @@ const Booking = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Select Route *</label>
+                                    <label>Booking Mode *</label>
                                     <select
-                                        name="route_id"
-                                        value={vehicleForm.route_id}
+                                        name="booking_mode"
+                                        value={vehicleForm.booking_mode}
                                         onChange={handleVehicleInputChange}
                                         className="modal-select"
                                         required
                                         disabled={!vehicleForm.vehicle_id}
                                     >
-                                        <option value="" disabled>-- Select Route --</option>
-                                        {Array.isArray(availableRoutes) && availableRoutes.map((route) => (
-                                            <option key={route.id} value={route.id}>
-                                                {route.from_location && route.to_location
-                                                    ? `${route.from_location} → ${route.to_location} ${route.price ? `(NPR ${route.price})` : ''}`
-                                                    : route.name || route.title || `Route #${route.id}`}
+                                        <option value="" disabled>-- Select Rental or Route --</option>
+                                        <option value="RENTAL" disabled={rentalOptions.length === 0}>
+                                            Rental (whole vehicle){rentalOptions.length === 0 ? " - not available" : ""}
+                                        </option>
+                                        <option value="ROUTE" disabled={routeOptions.length === 0}>
+                                            Route (seat based){routeOptions.length === 0 ? " - not available" : ""}
+                                        </option>
+                                    </select>
+                                    {vehicleForm.vehicle_id && allOptions.length === 0 && (
+                                        <p style={{ fontSize: "12px", color: "#c0392b", marginTop: "6px" }}>
+                                            This vehicle has no active rental or route.
+                                            <br />
+                                            Fields received for this vehicle: {Object.keys(selectedVehicleObj || {}).join(", ") || "none"}
+                                        </p>
+                                    )}
+                                </div>
+
+                                {vehicleForm.booking_mode === "RENTAL" ? (
+                                    <div className="form-group">
+                                        <label>Rental Type *</label>
+                                        <select
+                                            name="rental_type"
+                                            value={vehicleForm.rental_type}
+                                            onChange={handleVehicleInputChange}
+                                            className="modal-select"
+                                            required
+                                        >
+                                            <option value="" disabled>-- One Way / Two Way / Private --</option>
+                                            {rentalTypes.map((t) => (
+                                                <option key={t} value={t}>
+                                                    {RENTAL_TYPE_LABELS[t] || t}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                ) : (
+                                    <div />
+                                )}
+
+                                <div className="form-group" style={{ gridColumn: "span 2" }}>
+                                    <label>{vehicleForm.booking_mode === "ROUTE" ? "Route *" : "Rental *"}</label>
+                                    <select
+                                        name="rental_route_vehicle_id"
+                                        value={vehicleForm.rental_route_vehicle_id}
+                                        onChange={handleVehicleInputChange}
+                                        className="modal-select"
+                                        required
+                                        disabled={
+                                            !vehicleForm.booking_mode ||
+                                            (vehicleForm.booking_mode === "RENTAL" && !vehicleForm.rental_type)
+                                        }
+                                    >
+                                        <option value="" disabled>
+                                            {!vehicleForm.booking_mode
+                                                ? "-- Select booking mode first --"
+                                                : vehicleForm.booking_mode === "RENTAL" && !vehicleForm.rental_type
+                                                    ? "-- Select rental type first --"
+                                                    : availableOptions.length === 0
+                                                        ? "-- Nothing available --"
+                                                        : vehicleForm.booking_mode === "ROUTE"
+                                                            ? "-- Select Route --"
+                                                            : "-- Select Rental --"}
+                                        </option>
+                                        {availableOptions.map((opt) => (
+                                            <option key={opt.id} value={opt.id}>
+                                                {getRrvLabel(opt)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {selectedOption && (
+                                        <p style={{ fontSize: "12px", color: "#777", marginTop: "6px" }}>
+                                            {optionIsRental
+                                                ? "Whole vehicle rental. The price is for the entire vehicle (not per person)."
+                                                : "Seat based route. Pick a travel date, then choose the seats."}
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="form-group">
+                                    <label>Travel Purpose *</label>
+                                    <select
+                                        name="travel_purpose_id"
+                                        value={vehicleForm.travel_purpose_id}
+                                        onChange={handleVehicleInputChange}
+                                        className="modal-select"
+                                        required
+                                    >
+                                        <option value="" disabled>-- Select Travel Purpose --</option>
+                                        {Array.isArray(travelPurposesList) && travelPurposesList.map((tp) => (
+                                            <option key={tp.id} value={tp.id}>
+                                                {tp.name || tp.title || tp.purpose || `Purpose #${tp.id}`}
                                             </option>
                                         ))}
                                     </select>
                                 </div>
 
                                 <div className="form-group">
-                                    <label>Start Date *</label>
+                                    <label>Purpose Note</label>
+                                    <input
+                                        type="text"
+                                        name="purpose"
+                                        maxLength={255}
+                                        placeholder="Optional note"
+                                        value={vehicleForm.purpose}
+                                        onChange={handleVehicleInputChange}
+                                    />
+                                </div>
+
+                                <div className="form-group">
+                                    <label>{optionIsRoute ? "Travel Date *" : "Start Date *"}</label>
                                     <input
                                         type="date"
                                         name="start_date"
+                                        min={today}
                                         value={vehicleForm.start_date}
                                         onChange={handleVehicleInputChange}
                                         required
@@ -2129,22 +2240,52 @@ const Booking = () => {
                                 </div>
 
                                 <div className="form-group">
-                                    <label>End Date</label>
+                                    <label>End Date{endDateRequired ? " *" : ""}</label>
                                     <input
                                         type="date"
                                         name="end_date"
-                                        value={vehicleForm.end_date}
+                                        min={vehicleForm.start_date || today}
+                                        value={endDateDisabled ? "" : vehicleForm.end_date}
                                         onChange={handleVehicleInputChange}
+                                        required={endDateRequired}
+                                        disabled={endDateDisabled}
+                                        style={endDateDisabled ? { background: "#faf8fb", cursor: "not-allowed" } : undefined}
                                     />
+                                    {endDateDisabled && (
+                                        <p style={{ fontSize: "12px", color: "#777", marginTop: "6px" }}>
+                                            {optionIsRoute
+                                                ? "Not needed for seat based routes."
+                                                : "Not needed for one way rentals."}
+                                        </p>
+                                    )}
                                 </div>
 
-                                <div className="form-group" style={{ gridColumn: "span 2" }}>
+                                <div className="form-group">
+                                    <label>Number of People *</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        name="number_of_people"
+                                        value={optionIsRoute ? vehicleForm.seat_ids.length : vehicleForm.number_of_people}
+                                        onChange={handleVehicleInputChange}
+                                        required
+                                        readOnly={optionIsRoute}
+                                        style={optionIsRoute ? { background: "#faf8fb", cursor: "not-allowed" } : undefined}
+                                    />
+                                    {optionIsRoute && (
+                                        <p style={{ fontSize: "12px", color: "#777", marginTop: "6px" }}>
+                                            Matches the number of selected seats.
+                                        </p>
+                                    )}
+                                </div>
+
+                                <div className="form-group">
                                     <label>Total Amount (NPR)</label>
                                     <input
                                         type="number"
                                         step="0.01"
                                         name="frontend_total_amount"
-                                        value={vehicleForm.frontend_total_amount}
+                                        value={vehicleTotal}
                                         readOnly
                                         style={{ background: "#faf8fb", cursor: "not-allowed" }}
                                         placeholder="Will be calculated automatically"
@@ -2152,36 +2293,96 @@ const Booking = () => {
                                 </div>
                             </div>
 
+                            {/* SEAT SELECTION (seat based route only) */}
+                            {optionIsRoute && (
+                                <div style={{ marginTop: "15px", borderTop: "1px solid #eee9f0", paddingTop: "15px" }}>
+                                    <h3 style={{ color: "#351255", fontSize: "14px", marginBottom: "12px" }}>
+                                        Select Seats ({vehicleForm.seat_ids.length} selected)
+                                    </h3>
+
+                                    {!vehicleForm.start_date ? (
+                                        <p style={{ fontSize: "13px", color: "#777" }}>
+                                            Select a travel date to see available seats.
+                                        </p>
+                                    ) : seatsLoading ? (
+                                        <p style={{ fontSize: "13px", color: "#777" }}>Loading seats...</p>
+                                    ) : routeSeats.length === 0 ? (
+                                        <p style={{ fontSize: "13px", color: "#777" }}>
+                                            No seats available for this date.
+                                        </p>
+                                    ) : (
+                                        <>
+                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(86px, 1fr))", gap: "10px" }}>
+                                                {routeSeats.map((seat) => {
+                                                    const isSelected = vehicleForm.seat_ids.includes(seat.id);
+                                                    const isBooked = Boolean(seat.is_booked);
+                                                    return (
+                                                        <button
+                                                            key={seat.id}
+                                                            type="button"
+                                                            disabled={isBooked}
+                                                            onClick={() => handleToggleSeat(seat)}
+                                                            title={isBooked ? "Already booked" : "Click to select"}
+                                                            style={{
+                                                                padding: "8px 6px",
+                                                                borderRadius: "8px",
+                                                                border: isSelected ? "2px solid #351255" : "1px solid #ddd",
+                                                                background: isBooked ? "#eee" : isSelected ? "#351255" : "#fff",
+                                                                color: isBooked ? "#999" : isSelected ? "#fff" : "#351255",
+                                                                cursor: isBooked ? "not-allowed" : "pointer",
+                                                                fontSize: "12px",
+                                                                fontWeight: 600,
+                                                                textDecoration: isBooked ? "line-through" : "none",
+                                                            }}
+                                                        >
+                                                            <div>{seat.seat_name ?? `#${seat.id}`}</div>
+                                                            <div style={{ fontSize: "11px", fontWeight: 400 }}>
+                                                                NPR {Number(seat.price || 0).toLocaleString()}
+                                                            </div>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                            <div style={{ display: "flex", gap: "16px", marginTop: "10px", fontSize: "12px", color: "#777" }}>
+                                                <span>⬜ Available</span>
+                                                <span style={{ color: "#351255", fontWeight: 600 }}>🟪 Selected</span>
+                                                <span>▫️ Booked</span>
+                                            </div>
+                                        </>
+                                    )}
+                                </div>
+                            )}
+
                             {/* VEHICLE APPLICANT */}
                             <div style={{ marginTop: "15px", borderTop: "1px solid #eee9f0", paddingTop: "15px" }}>
                                 <h3 style={{ color: "#351255", fontSize: "14px", marginBottom: "12px" }}>Applicant Details</h3>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Full Name *</label>
+                                        <label style={labelStyle}>Full Name *</label>
                                         <input type="text" name="full_name" placeholder="Full Name *" value={vehicleForm.applicant.full_name} onChange={handleVehicleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Email Address *</label>
+                                        <label style={labelStyle}>Email Address *</label>
                                         <input type="email" name="email" placeholder="Email Address *" value={vehicleForm.applicant.email} onChange={handleVehicleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Phone / WhatsApp *</label>
+                                        <label style={labelStyle}>Phone / WhatsApp *</label>
                                         <input type="text" name="phone_whatsapp" placeholder="Phone / WhatsApp *" value={vehicleForm.applicant.phone_whatsapp} onChange={handleVehicleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Nationality *</label>
+                                        <label style={labelStyle}>Nationality *</label>
                                         <input type="text" name="nationality" placeholder="Nationality *" value={vehicleForm.applicant.nationality} onChange={handleVehicleApplicantInputChange} required />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Pickup Hotel</label>
+                                        <label style={labelStyle}>Pickup Hotel</label>
                                         <input type="text" name="pickup_hotel" placeholder="Pickup Hotel" value={vehicleForm.applicant.pickup_hotel} onChange={handleVehicleApplicantInputChange} />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Document</label>
+                                        <label style={labelStyle}>Document</label>
                                         <input type="file" onChange={handleVehicleApplicantFileChange} accept="image/*,.pdf" />
                                     </div>
                                     <div className="form-group" style={{ marginBottom: "10px", gridColumn: "span 2" }}>
-                                        <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Dietary / Health Notes</label>
+                                        <label style={labelStyle}>Dietary / Health Notes</label>
                                         <textarea
                                             name="dietary_health_notes"
                                             placeholder="Dietary / Health Notes"
@@ -2328,7 +2529,7 @@ const Booking = () => {
                                         </h4>
                                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Name *</label>
+                                                <label style={labelStyle}>Name *</label>
                                                 <input
                                                     type="text"
                                                     placeholder="Name *"
@@ -2338,7 +2539,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Nationality *</label>
+                                                <label style={labelStyle}>Nationality *</label>
                                                 <input
                                                     type="text"
                                                     placeholder="Nationality *"
@@ -2348,7 +2549,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Identity Number (Passport/NID) *</label>
+                                                <label style={labelStyle}>Identity Number (Passport/NID) *</label>
                                                 <input
                                                     type="text"
                                                     placeholder="Identity Number *"
@@ -2358,7 +2559,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Weight (kg) *</label>
+                                                <label style={labelStyle}>Weight (kg) *</label>
                                                 <input
                                                     type="number"
                                                     step="0.1"
@@ -2369,7 +2570,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Luggage (kg)</label>
+                                                <label style={labelStyle}>Luggage (kg)</label>
                                                 <input
                                                     type="number"
                                                     step="0.1"
@@ -2379,7 +2580,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Email Address *</label>
+                                                <label style={labelStyle}>Email Address *</label>
                                                 <input
                                                     type="email"
                                                     placeholder="Email Address *"
@@ -2389,7 +2590,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>WhatsApp Phone Number *</label>
+                                                <label style={labelStyle}>WhatsApp Phone Number *</label>
                                                 <input
                                                     type="text"
                                                     placeholder="WhatsApp Phone *"
@@ -2399,7 +2600,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Preferred Flight Date *</label>
+                                                <label style={labelStyle}>Preferred Flight Date *</label>
                                                 <input
                                                     type="date"
                                                     value={traveller.preferred_flight_date}
@@ -2408,16 +2609,16 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px", gridColumn: "span 2" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Pickup Hotel in Kathmandu / Pokhara</label>
+                                                <label style={labelStyle}>Pickup Hotel in Kathmandu / Pokhara</label>
                                                 <input
                                                     type="text"
                                                     placeholder="Pickup Hotel"
                                                     value={traveller.pickup_hotel}
-                                                    onChange={(e) => handleHeliTravellerFieldChange(index, "traveller", e.target.value)}
+                                                    onChange={(e) => handleHeliTravellerFieldChange(index, "pickup_hotel", e.target.value)}
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Passport / NID Image *</label>
+                                                <label style={labelStyle}>Passport / NID Image *</label>
                                                 <input
                                                     type="file"
                                                     accept="image/*,.pdf"
@@ -2426,7 +2627,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>PP Size Photo *</label>
+                                                <label style={labelStyle}>PP Size Photo *</label>
                                                 <input
                                                     type="file"
                                                     accept="image/*"
@@ -2435,7 +2636,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Flight Ticket Image</label>
+                                                <label style={labelStyle}>Flight Ticket Image</label>
                                                 <input
                                                     type="file"
                                                     accept="image/*,.pdf"
@@ -2443,7 +2644,7 @@ const Booking = () => {
                                                 />
                                             </div>
                                             <div className="form-group" style={{ marginBottom: "10px" }}>
-                                                <label style={{ display: "block", fontSize: "12px", fontWeight: 500, marginBottom: "4px", color: "#555" }}>Travel Insurance Image</label>
+                                                <label style={labelStyle}>Travel Insurance Image</label>
                                                 <input
                                                     type="file"
                                                     accept="image/*,.pdf"

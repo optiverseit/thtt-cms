@@ -67,6 +67,7 @@ import PageManager from './pages/Admin/PageManager/PageManager';
 import GalleryManager from './pages/Admin/GalleryManager/GalleryManager';
 import BlogManager from './pages/Admin/BlogManager/BlogManager';
 import PageTestimonialManager from './pages/Admin/PageTestimonialManager/PageTestimonialManager';
+import TravelPurpose from './pages/Admin/Vehicle/TravelPurpose';
 
 const ALL_ROLES = ["admin", "cms-admin", "booking-admin"];
 const CMS_ROLES = ["admin", "cms-admin"];
@@ -145,6 +146,15 @@ function App() {
           element={
             <ProtectedRoute allowedRoles={CMS_ROLES}>
               <Vehicle />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/travel-purpose"
+          element={
+            <ProtectedRoute allowedRoles={CMS_ROLES}>
+              <TravelPurpose />
             </ProtectedRoute>
           }
         />

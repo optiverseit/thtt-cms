@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FaPen, FaTrash, FaTimes, FaPlus } from "react-icons/fa";
 import Swal from "sweetalert2";
 import ReactQuill from "react-quill-new";
@@ -47,6 +47,9 @@ const quillFormats = [
     "color", "background", "link", "align", "list", "indent",
 ];
 
+const MAX_VIDEO_SIZE = 50 * 1024 * 1024; // 50 MB (same as the backend limit)
+const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"];
+
 const BlogManager = () => {
     const [blogs, setBlogs] = useState([]);
     const [categories, setCategories] = useState([]);
@@ -75,6 +78,13 @@ const BlogManager = () => {
     const [imagePreview, setImagePreview] = useState("");
     const [avatarFile, setAvatarFile] = useState(null);
     const [avatarPreview, setAvatarPreview] = useState("");
+
+    // Video
+    const videoInputRef = useRef(null);
+    const [videoFile, setVideoFile] = useState(null);
+    const [videoPreview, setVideoPreview] = useState("");
+    const [existingVideo, setExistingVideo] = useState("");
+    const [removeVideo, setRemoveVideo] = useState(false);
 
     /* ---------------- Fetching ---------------- */
 
@@ -130,6 +140,17 @@ const BlogManager = () => {
         setImagePreview("");
         setAvatarFile(null);
         setAvatarPreview("");
+
+        if (videoPreview.startsWith("blob:")) {
+            URL.revokeObjectURL(videoPreview);
+        }
+        setVideoFile(null);
+        setVideoPreview("");
+        setExistingVideo("");
+        setRemoveVideo(false);
+        if (videoInputRef.current) {
+            videoInputRef.current.value = "";
+        }
     };
 
     const handleOpenCreateModal = () => {
@@ -162,6 +183,8 @@ const BlogManager = () => {
         );
         setImagePreview(blog.image || "");
         setAvatarPreview(blog.author_avatar || "");
+        setVideoPreview(blog.video || "");
+        setExistingVideo(blog.video || "");
         setIsModalOpen(true);
     };
 
@@ -189,6 +212,60 @@ const BlogManager = () => {
         if (!file) return;
         setAvatarFile(file);
         setAvatarPreview(URL.createObjectURL(file));
+    };
+
+    // Video
+    const handleVideoChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
+            Swal.fire({
+                icon: "warning",
+                title: "Invalid Video",
+                text: "Only MP4, MOV and WEBM videos are allowed.",
+                confirmButtonColor: "#351255",
+            });
+            e.target.value = "";
+            return;
+        }
+
+        if (file.size > MAX_VIDEO_SIZE) {
+            Swal.fire({
+                icon: "warning",
+                title: "Video Too Large",
+                text: "The video exceeds the maximum size of 50 MB.",
+                confirmButtonColor: "#351255",
+            });
+            e.target.value = "";
+            return;
+        }
+
+        if (videoPreview.startsWith("blob:")) {
+            URL.revokeObjectURL(videoPreview);
+        }
+
+        setVideoFile(file);
+        setVideoPreview(URL.createObjectURL(file));
+        setRemoveVideo(false);
+    };
+
+    const handleRemoveVideo = () => {
+        if (videoPreview.startsWith("blob:")) {
+            URL.revokeObjectURL(videoPreview);
+        }
+
+        setVideoFile(null);
+        setVideoPreview("");
+
+        // If the blog already had a saved video, tell the server to delete it
+        if (existingVideo) {
+            setRemoveVideo(true);
+        }
+
+        if (videoInputRef.current) {
+            videoInputRef.current.value = "";
+        }
     };
 
     // Tags
@@ -247,6 +324,13 @@ const BlogManager = () => {
 
         if (imageFile) data.append("image", imageFile);
         if (avatarFile) data.append("author_avatar", avatarFile);
+
+        // Video: a new file replaces the old one, or ask the server to remove it
+        if (videoFile) {
+            data.append("video", videoFile);
+        } else if (removeVideo) {
+            data.append("remove_video", 1);
+        }
 
         return data;
     };
@@ -329,7 +413,7 @@ const BlogManager = () => {
         const result = await Swal.fire({
             icon: "warning",
             title: "Delete Blog?",
-            text: `Delete "${blog.title}" and its image permanently?`,
+            text: `Delete "${blog.title}" and its image and video permanently?`,
             showCancelButton: true,
             confirmButtonText: "Yes, Delete",
             confirmButtonColor: "#d33",
@@ -588,6 +672,41 @@ const BlogManager = () => {
                             </div>
 
                             <div className="form-group">
+                                <label>Video</label>
+                                <input
+                                    ref={videoInputRef}
+                                    type="file"
+                                    accept="video/mp4,video/quicktime,video/webm"
+                                    onChange={handleVideoChange}
+                                    disabled={submitting}
+                                />
+                                <small className="form-hint">
+                                    MP4, MOV or WEBM. Max 50MB.
+                                    {isEditMode && " Leave empty to keep the current video."}
+                                </small>
+
+                                {videoPreview && (
+                                    <div className="blog-video-preview">
+                                        <video src={videoPreview} controls preload="metadata" />
+                                        <button
+                                            type="button"
+                                            className="blog-add-btn"
+                                            onClick={handleRemoveVideo}
+                                            disabled={submitting}
+                                        >
+                                            <FaTrash /> Remove Video
+                                        </button>
+                                    </div>
+                                )}
+
+                                {removeVideo && !videoPreview && (
+                                    <small className="form-hint">
+                                        The current video will be removed when you save.
+                                    </small>
+                                )}
+                            </div>
+
+                            <div className="form-group">
                                 <label>Content</label>
                                 <div className="blog-rich-editor">
                                     <ReactQuill
@@ -691,7 +810,13 @@ const BlogManager = () => {
                                     Cancel
                                 </button>
                                 <button type="submit" className="create-category-button" disabled={submitting}>
-                                    {submitting ? "Saving..." : isEditMode ? "Update Blog" : "Create Blog"}
+                                    {submitting
+                                        ? videoFile
+                                            ? "Uploading video..."
+                                            : "Saving..."
+                                        : isEditMode
+                                            ? "Update Blog"
+                                            : "Create Blog"}
                                 </button>
                             </div>
                         </form>
