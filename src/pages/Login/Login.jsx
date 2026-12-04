@@ -17,6 +17,21 @@ const Login = () => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    const clearSessionAndRedirect = async (message = "Customer accounts cannot access this portal.") => {
+        localStorage.clear();
+        setError(message);
+
+        await Swal.fire({
+            icon: "error",
+            title: "Access Denied",
+            text: message,
+            confirmButtonText: "Back to Login",
+            confirmButtonColor: "#351255",
+        });
+
+        navigate("/login", { replace: true });
+    };
+
     const handleChange = (e) => {
         const { name, value } = e.target;
 
@@ -45,6 +60,13 @@ const Login = () => {
 
             if (data?.success && data?.token && data?.user) {
                 const user = data.user;
+
+                if (user?.role?.slug === "customer") {
+                    await clearSessionAndRedirect(
+                        "You are logged in as a customer and do not have access to this dashboard."
+                    );
+                    return;
+                }
 
                 /*
                 if (user?.role?.slug !== "admin") {
@@ -147,6 +169,13 @@ const Login = () => {
 
             if (data?.success && data?.token && data?.user) {
                 const user = data.user;
+
+                if (user?.role?.slug === "customer") {
+                    await clearSessionAndRedirect(
+                        "You are logged in as a customer and do not have access to this dashboard."
+                    );
+                    return;
+                }
 
                 if (data?.token) {
                     localStorage.setItem("token", data.token);
