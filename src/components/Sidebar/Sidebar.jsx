@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FaThLarge, FaLayerGroup, FaBoxOpen, FaCar, FaHelicopter, FaCalendarCheck, FaGlobeAsia, FaBriefcase, FaPassport, FaShieldAlt, FaHotel, FaFileAlt, FaBookOpen, FaUsers, FaUserShield, FaCog, FaImages } from "react-icons/fa";
+import { FaThLarge, FaLayerGroup, FaBoxOpen, FaCar,FaPlane , FaHelicopter, FaCalendarCheck, FaGlobeAsia, FaBriefcase, FaPassport, FaShieldAlt, FaHotel, FaFileAlt, FaBookOpen, FaUsers, FaUserShield, FaCog, FaImages } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Sidebar.css";
 
@@ -290,6 +290,17 @@ const Sidebar = () => {
           >
             <span className="menu-icon"><FaCar /></span>
             <span>Vehicles</span>
+          </button>
+        )}
+
+              {canViewCMS && (
+          <button
+            className={`menu-item ${isActive("/travel-purpose") ? "active" : ""
+              }`}
+            onClick={() => navigate("/travel-purpose")}
+          >
+            <span className="menu-icon"><FaPlane /></span>
+            <span>Travel Purpose</span>
           </button>
         )}
 

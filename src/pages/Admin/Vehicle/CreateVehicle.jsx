@@ -1,3 +1,4 @@
+
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -5,245 +6,344 @@ import { createVehicle } from "../../../api/BackendApi";
 import Navbar from "../../../components/Navbar/Navbar";
 import Sidebar from "../../../components/Sidebar/Sidebar";
 import "./CreateVehicle.css";
+
 const CreateVehicle = () => {
     const navigate = useNavigate();
-    const [saving, setSaving] = useState(false);
-    /*
-    |--------------------------------------------------------------------------
-    | MULTIPLE IMAGE PREVIEWS
-    |--------------------------------------------------------------------------
-    */
-    const [imagePreviews, setImagePreviews] = useState([]);
     const imageInputRef = useRef(null);
-    /*
-    |--------------------------------------------------------------------------
-    | FORM DATA
-    |--------------------------------------------------------------------------
-    */
+
+    const [saving, setSaving] = useState(false);
+    const [imagePreviews, setImagePreviews] = useState([]);
+
+    const today = new Date().toISOString().split("T")[0];
+
     const [formData, setFormData] = useState({
         name: "",
         vehicle_type: "",
         fuel_type: "",
-        trip_type: "",
         capacity: "",
-        reserved_seats: "",
-        routes: [{ from_location: "", to_location: "", price: "", duration: "" }],
         bags_per_person: "",
-        max_luggage: "",
-        available_from: "",
-        available_to: "",
+        max_luggage_kg: "",
+        display_order: "0",
         description: "",
+        rentals: [],
+        routes: [],
         images: [],
     });
-    /*
-    |--------------------------------------------------------------------------
-    | NORMAL INPUT CHANGE
-    |--------------------------------------------------------------------------
-    */
+
+    // --------------------------------------------------
+    // GENERAL INPUT CHANGE
+    // --------------------------------------------------
+
     const handleChange = (e) => {
         const { name, value } = e.target;
+
         setFormData((prev) => ({
             ...prev,
             [name]: value,
         }));
     };
+
+    // --------------------------------------------------
+    // RENTAL HANDLERS
+    // --------------------------------------------------
+
+    const handleAddRental = () => {
+        setFormData((prev) => ({
+            ...prev,
+            rentals: [
+                ...prev.rentals,
+                {
+                    rental_type: "ONE_WAY",
+                    from_location: "",
+                    to_location: "",
+                    price: "",
+                },
+            ],
+        }));
+    };
+
+    const handleRentalChange = (index, field, value) => {
+        setFormData((prev) => ({
+            ...prev,
+            rentals: prev.rentals.map((rental, i) =>
+                i === index
+                    ? { ...rental, [field]: value }
+                    : rental
+            ),
+        }));
+    };
+
+    const handleRemoveRental = (index) => {
+        setFormData((prev) => ({
+            ...prev,
+            rentals: prev.rentals.filter((_, i) => i !== index),
+        }));
+    };
+
+    // --------------------------------------------------
+    // ROUTE HANDLERS
+    // --------------------------------------------------
+
+    const handleAddRoute = () => {
+        setFormData((prev) => ({
+            ...prev,
+            routes: [
+                ...prev.routes,
+                {
+                    from_location: "",
+                    to_location: "",
+                    start_time: "",
+                    end_time: "",
+                    seat_price: "",
+                    from_date: "",
+                    to_date: "",
+                },
+            ],
+        }));
+    };
+
     const handleRouteChange = (index, field, value) => {
         setFormData((prev) => ({
             ...prev,
             routes: prev.routes.map((route, i) =>
-                i === index ? { ...route, [field]: value } : route
+                i === index
+                    ? { ...route, [field]: value }
+                    : route
             ),
         }));
     };
-    const handleAddRoute = () => {
-        setFormData((prev) => ({
-            ...prev,
-            routes: [...prev.routes, { from_location: "", to_location: "", price: "", duration: "" }],
-        }));
-    };
+
     const handleRemoveRoute = (index) => {
         setFormData((prev) => ({
             ...prev,
             routes: prev.routes.filter((_, i) => i !== index),
         }));
     };
-    /*
-    |--------------------------------------------------------------------------
-    | MULTIPLE IMAGE CHANGE
-    |--------------------------------------------------------------------------
-    */
+
+    // --------------------------------------------------
+    // IMAGE HANDLERS
+    // --------------------------------------------------
+
     const handleImageChange = (e) => {
-        const files = Array.from(
-            e.target.files || []
-        );
-        if (files.length === 0) {
-            return;
-        }
+        const files = Array.from(e.target.files || []);
+
+        if (!files.length) return;
+
         const allowedTypes = [
             "image/jpeg",
             "image/png",
             "image/webp",
         ];
-        /*
-        |--------------------------------------------------------------------------
-        | VALIDATE EVERY IMAGE
-        |--------------------------------------------------------------------------
-        */
+
         for (const file of files) {
             if (!allowedTypes.includes(file.type)) {
                 Swal.fire({
                     icon: "warning",
                     title: "Invalid Image",
-                    text:
-                        `"${file.name}" is not supported. ` +
-                        "Only JPG, JPEG, PNG and WEBP images are allowed.",
+                    text: `${file.name} is not supported. Use JPG, JPEG, PNG or WEBP.`,
                     confirmButtonColor: "#351255",
                 });
+
                 e.target.value = "";
                 return;
             }
+
             if (file.size > 5 * 1024 * 1024) {
                 Swal.fire({
                     icon: "warning",
                     title: "Image Too Large",
-                    text:
-                        `"${file.name}" exceeds the maximum ` +
-                        "image size of 5 MB.",
+                    text: `${file.name} exceeds the 5 MB limit.`,
                     confirmButtonColor: "#351255",
                 });
+
                 e.target.value = "";
                 return;
             }
         }
-        /*
-        |--------------------------------------------------------------------------
-        | APPEND IMAGES
-        |--------------------------------------------------------------------------
-        */
+
+        const previews = files.map((file) =>
+            URL.createObjectURL(file)
+        );
+
         setFormData((prev) => ({
             ...prev,
-            images: [
-                ...prev.images,
-                ...files,
-            ],
+            images: [...prev.images, ...files],
         }));
-        const previews = files.map(
-            (file) =>
-                URL.createObjectURL(file)
-        );
+
         setImagePreviews((prev) => [
             ...prev,
             ...previews,
         ]);
-        /*
-        |--------------------------------------------------------------------------
-        | RESET FILE INPUT
-        |--------------------------------------------------------------------------
-        */
+
         e.target.value = "";
     };
-    /*
-    |--------------------------------------------------------------------------
-    | REMOVE SELECTED IMAGE
-    |--------------------------------------------------------------------------
-    */
+
     const handleRemoveImage = (index) => {
-        const previewToRemove =
-            imagePreviews[index];
-        if (
-            previewToRemove &&
-            previewToRemove.startsWith("blob:")
-        ) {
-            URL.revokeObjectURL(
-                previewToRemove
-            );
+        const preview = imagePreviews[index];
+
+        if (preview) {
+            URL.revokeObjectURL(preview);
         }
+
         setFormData((prev) => ({
             ...prev,
-            images: prev.images.filter(
-                (_, imageIndex) =>
-                    imageIndex !== index
-            ),
+            images: prev.images.filter((_, i) => i !== index),
         }));
+
         setImagePreviews((prev) =>
-            prev.filter(
-                (_, imageIndex) =>
-                    imageIndex !== index
-            )
+            prev.filter((_, i) => i !== index)
         );
     };
-    /*
-    |--------------------------------------------------------------------------
-    | VALIDATION
-    |--------------------------------------------------------------------------
-    */
+
+    // --------------------------------------------------
+    // DATE VALIDATION
+    // --------------------------------------------------
+
+    const getDateDifference = (fromDate, toDate) => {
+        const start = new Date(`${fromDate}T00:00:00Z`);
+        const end = new Date(`${toDate}T00:00:00Z`);
+
+        return Math.round(
+            (end - start) / (1000 * 60 * 60 * 24)
+        ) + 1;
+    };
+
+    // --------------------------------------------------
+    // FORM VALIDATION
+    // --------------------------------------------------
+
     const validateForm = () => {
         if (!formData.name.trim()) {
             return "Vehicle name is required.";
         }
-        if (!formData.vehicle_type.trim()) {
-            return "Vehicle type is required.";
-        }
-        if (!formData.fuel_type) {
-            return "Fuel type is required.";
-        }
-        if (!formData.trip_type) {
-            return "Trip type is required.";
-        }
+
         if (
             !formData.capacity ||
+            !Number.isInteger(Number(formData.capacity)) ||
             Number(formData.capacity) < 1
         ) {
-            return "Capacity must be at least 1.";
+            return "Capacity must be a whole number greater than 0.";
         }
-        if (formData.reserved_seats !== "" && (Number(formData.reserved_seats) < 0 || Number(formData.reserved_seats) > Number(formData.capacity) || !Number.isInteger(Number(formData.reserved_seats)))) {
-            return "Reserved seats must be a whole number between 0 and capacity.";
-        }
-        if (!formData.routes.length) {
-            return "At least one route is required.";
-        }
-        for (const [index, route] of formData.routes.entries()) {
-            if (!route.from_location.trim()) {
-                return `From location is required for route ${index + 1}.`;
-            }
-            if (!route.to_location.trim()) {
-                return `To location is required for route ${index + 1}.`;
-            }
-            if (route.price === "" || !Number.isFinite(Number(route.price)) || Number(route.price) < 0) {
-                return `Please enter a valid price for route ${index + 1}.`;
-            }
-        }
+
         if (
             formData.bags_per_person !== "" &&
-            Number(formData.bags_per_person) < 0
+            (
+                !Number.isInteger(Number(formData.bags_per_person)) ||
+                Number(formData.bags_per_person) < 0
+            )
         ) {
-            return "Bags per person cannot be negative.";
+            return "Bags per person must be a whole number greater than or equal to 0.";
         }
+
         if (
-            formData.max_luggage !== "" &&
-            Number(formData.max_luggage) < 0
+            formData.max_luggage_kg !== "" &&
+            (
+                !Number.isFinite(Number(formData.max_luggage_kg)) ||
+                Number(formData.max_luggage_kg) < 0
+            )
         ) {
-            return "Maximum luggage cannot be negative.";
+            return "Maximum luggage must be greater than or equal to 0.";
         }
+
         if (
-            formData.available_from &&
-            formData.available_to &&
-            formData.available_to <
-                formData.available_from
+            formData.display_order !== "" &&
+            (
+                !Number.isInteger(Number(formData.display_order)) ||
+                Number(formData.display_order) < 0
+            )
         ) {
-            return "Available To date cannot be before Available From date.";
+            return "Display order must be a whole number greater than or equal to 0.";
         }
+
+        // At least one rental or route is required.
+        if (
+            formData.rentals.length === 0 &&
+            formData.routes.length === 0
+        ) {
+            return "Please add at least one rental or one route.";
+        }
+
+        // Validate rentals.
+        for (const [index, rental] of formData.rentals.entries()) {
+            if (!rental.rental_type) {
+                return `Please select rental type for rental ${index + 1}.`;
+            }
+
+            if (!rental.from_location.trim()) {
+                return `From location is required for rental ${index + 1}.`;
+            }
+
+            if (!rental.to_location.trim()) {
+                return `To location is required for rental ${index + 1}.`;
+            }
+
+            if (
+                rental.price === "" ||
+                !Number.isFinite(Number(rental.price)) ||
+                Number(rental.price) < 0
+            ) {
+                return `Enter a valid price for rental ${index + 1}.`;
+            }
+        }
+
+        // Validate routes.
+        for (const [index, route] of formData.routes.entries()) {
+            const routeNumber = index + 1;
+
+            if (!route.from_location.trim()) {
+                return `From location is required for route ${routeNumber}.`;
+            }
+
+            if (!route.to_location.trim()) {
+                return `To location is required for route ${routeNumber}.`;
+            }
+
+            if (!route.start_time || !route.end_time) {
+                return `Start time and end time are required for route ${routeNumber}.`;
+            }
+
+            if (
+                route.seat_price === "" ||
+                !Number.isFinite(Number(route.seat_price)) ||
+                Number(route.seat_price) < 0
+            ) {
+                return `Enter a valid seat price for route ${routeNumber}.`;
+            }
+
+            if (!route.from_date || !route.to_date) {
+                return `Please select both dates for route ${routeNumber}.`;
+            }
+
+            if (route.from_date < today) {
+                return `From date for route ${routeNumber} cannot be in the past.`;
+            }
+
+            if (route.to_date < route.from_date) {
+                return `To date cannot be before from date for route ${routeNumber}.`;
+            }
+
+            const days = getDateDifference(
+                route.from_date,
+                route.to_date
+            );
+
+            if (days > 90) {
+                return `Route ${routeNumber} can only generate seats for a maximum of 90 days.`;
+            }
+        }
+
         return null;
     };
-    /*
-    |--------------------------------------------------------------------------
-    | SUBMIT
-    |--------------------------------------------------------------------------
-    */
+
+    // --------------------------------------------------
+    // SUBMIT FORM
+    // --------------------------------------------------
+
     const handleSubmit = async (e) => {
         e.preventDefault();
-        const validationError =
-            validateForm();
+
+        const validationError = validateForm();
+
         if (validationError) {
             Swal.fire({
                 icon: "warning",
@@ -251,598 +351,824 @@ const CreateVehicle = () => {
                 text: validationError,
                 confirmButtonColor: "#351255",
             });
+
             return;
         }
-        /*
-        |--------------------------------------------------------------------------
-        | CREATE MULTIPART FORM DATA
-        |--------------------------------------------------------------------------
-        */
+
         const data = new FormData();
-        data.append(
-            "name",
-            formData.name.trim()
-        );
-        data.append(
-            "vehicle_type",
-            formData.vehicle_type.trim()
-        );
-        data.append(
-            "fuel_type",
-            formData.fuel_type
-        );
-        data.append(
-            "trip_type",
-            formData.trip_type
-        );
-        data.append(
-            "capacity",
-            formData.capacity
-        );
-        if (formData.reserved_seats !== "") {
-            data.append("reserved_seats", formData.reserved_seats);
+
+        // Vehicle information
+        data.append("name", formData.name.trim());
+        data.append("capacity", formData.capacity);
+        data.append("display_order", formData.display_order || "0");
+
+        if (formData.vehicle_type.trim()) {
+            data.append("vehicle_type", formData.vehicle_type.trim());
         }
-        formData.routes.forEach((route, index) => {
-            data.append(`routes[${index}][from_location]`, route.from_location.trim());
-            data.append(`routes[${index}][to_location]`, route.to_location.trim());
-            data.append(`routes[${index}][price]`, route.price);
-            if (route.duration.trim()) data.append(`routes[${index}][duration]`, route.duration.trim());
-        });
-        /*
-        |--------------------------------------------------------------------------
-        | OPTIONAL FIELDS
-        |--------------------------------------------------------------------------
-        */
-        if (
-            formData.bags_per_person !== ""
-        ) {
-            data.append(
-                "bags_per_person",
-                formData.bags_per_person
-            );
+
+        if (formData.fuel_type.trim()) {
+            data.append("fuel_type", formData.fuel_type.trim());
         }
-        if (
-            formData.max_luggage !== ""
-        ) {
-            data.append(
-                "max_luggage",
-                formData.max_luggage
-            );
+
+        if (formData.bags_per_person !== "") {
+            data.append("bags_per_person", formData.bags_per_person);
         }
-        if (formData.available_from) {
-            data.append(
-                "available_from",
-                formData.available_from
-            );
+
+        if (formData.max_luggage_kg !== "") {
+            data.append("max_luggage_kg", formData.max_luggage_kg);
         }
-        if (formData.available_to) {
-            data.append(
-                "available_to",
-                formData.available_to
-            );
-        }
+
         if (formData.description.trim()) {
-            data.append(
-                "description",
-                formData.description.trim()
-            );
+            data.append("description", formData.description.trim());
         }
-        /*
-        |--------------------------------------------------------------------------
-        | MULTIPLE IMAGES
-        |--------------------------------------------------------------------------
-        */
-        formData.images.forEach(
-            (image) => {
-                data.append(
-                    "images[]",
-                    image
-                );
-            }
-        );
-        // remaining_seats is not sent; reserved_seats is supplied from the form.
+
+        // Rentals
+        formData.rentals.forEach((rental, index) => {
+            data.append(
+                `rentals[${index}][rental_type]`,
+                rental.rental_type
+            );
+
+            data.append(
+                `rentals[${index}][from_location]`,
+                rental.from_location.trim()
+            );
+
+            data.append(
+                `rentals[${index}][to_location]`,
+                rental.to_location.trim()
+            );
+
+            data.append(
+                `rentals[${index}][price]`,
+                rental.price
+            );
+        });
+
+        // Routes
+        formData.routes.forEach((route, index) => {
+            data.append(
+                `routes[${index}][from_location]`,
+                route.from_location.trim()
+            );
+
+            data.append(
+                `routes[${index}][to_location]`,
+                route.to_location.trim()
+            );
+
+            data.append(
+                `routes[${index}][start_time]`,
+                route.start_time
+            );
+
+            data.append(
+                `routes[${index}][end_time]`,
+                route.end_time
+            );
+
+            data.append(
+                `routes[${index}][seat_price]`,
+                route.seat_price
+            );
+
+            data.append(
+                `routes[${index}][from_date]`,
+                route.from_date
+            );
+
+            data.append(
+                `routes[${index}][to_date]`,
+                route.to_date
+            );
+        });
+
+        // Multiple images
+        formData.images.forEach((image) => {
+            data.append("images[]", image);
+        });
+
         try {
             setSaving(true);
-            const response =
-                await createVehicle(data);
+
+            const response = await createVehicle(data);
+
             if (response.data?.status) {
                 await Swal.fire({
                     icon: "success",
                     title: "Vehicle Created",
                     text:
-                        response.data
-                            ?.message ||
+                        response.data.message ||
                         "Vehicle created successfully.",
-                    confirmButtonColor:
-                        "#351255",
+                    confirmButtonColor: "#351255",
                 });
+
                 navigate("/vehicles");
+            } else {
+                Swal.fire({
+                    icon: "error",
+                    title: "Create Failed",
+                    text:
+                        response.data?.message ||
+                        "Unable to create vehicle.",
+                    confirmButtonColor: "#351255",
+                });
             }
         } catch (error) {
-            console.error(
-                "Vehicle create error:",
-                error
-            );
+            console.error("Vehicle create error:", error);
+
             let errorMessage =
-                error.response?.data
-                    ?.message ||
+                error.response?.data?.message ||
                 "Unable to create vehicle.";
-            const validationErrors =
-                error.response?.data
-                    ?.errors;
+
+            const validationErrors = error.response?.data?.errors;
+
             if (validationErrors) {
-                const firstError =
-                    Object.values(
-                        validationErrors
-                    )[0];
-                if (
-                    Array.isArray(
-                        firstError
-                    )
-                ) {
-                    errorMessage =
-                        firstError[0];
+                const firstError = Object.values(validationErrors)[0];
+
+                if (Array.isArray(firstError)) {
+                    errorMessage = firstError[0];
                 }
             }
+
             Swal.fire({
                 icon: "error",
                 title: "Create Failed",
                 text: errorMessage,
-                confirmButtonColor:
-                    "#351255",
+                confirmButtonColor: "#351255",
             });
         } finally {
             setSaving(false);
         }
     };
+
+    // --------------------------------------------------
+    // JSX
+    // --------------------------------------------------
+
     return (
         <div className="dashboard-layout">
             <Sidebar />
+
             <div className="dashboard-main">
                 <Navbar />
+
                 <main className="dashboard-content">
                     <div className="create-vehicle-page">
-                        {/* HEADER */}
+
+                        {/* PAGE HEADER */}
+
                         <div className="create-vehicle-header">
                             <div>
-                                <h1>
-                                    Create Vehicle
-                                </h1>
+                                <h1>Create Vehicle</h1>
                                 <p>
-                                    Add a new vehicle
-                                    for vehicle rental.
+                                    Add a vehicle with rental or route
+                                    availability.
                                 </p>
                             </div>
+
                             <button
                                 type="button"
                                 className="create-vehicle-back-button"
-                                onClick={() =>
-                                    navigate(
-                                        "/vehicles"
-                                    )
-                                }
+                                onClick={() => navigate("/vehicles")}
                                 disabled={saving}
                             >
                                 Back to Vehicles
                             </button>
                         </div>
+
                         <form
                             className="create-vehicle-form"
                             onSubmit={handleSubmit}
                         >
-                            {/* ================================================= */}
+
                             {/* VEHICLE INFORMATION */}
-                            {/* ================================================= */}
+
                             <div className="create-vehicle-card">
                                 <div className="create-vehicle-card-header">
-                                    <h2>
-                                        Vehicle Information
-                                    </h2>
+                                    <h2>Vehicle Information</h2>
                                     <p>
-                                        Enter the basic
-                                        details of the
-                                        vehicle.
+                                        Enter the basic details of the vehicle.
                                     </p>
                                 </div>
+
                                 <div className="create-vehicle-card-body">
                                     <div className="create-vehicle-grid">
-                                        {/* VEHICLE NAME */}
+
                                         <div className="create-vehicle-group">
                                             <label>
                                                 Vehicle Name
-                                                <span className="required">
-                                                    *
-                                                </span>
+                                                <span className="required">*</span>
                                             </label>
+
                                             <input
                                                 type="text"
                                                 name="name"
-                                                value={
-                                                    formData.name
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
+                                                value={formData.name}
+                                                onChange={handleChange}
                                                 placeholder="e.g. Toyota Land Cruiser"
-                                                disabled={
-                                                    saving
-                                                }
+                                                maxLength={255}
+                                                disabled={saving}
                                             />
                                         </div>
-                                        {/* VEHICLE TYPE */}
+
                                         <div className="create-vehicle-group">
-                                            <label>
-                                                Vehicle Type
-                                                <span className="required">
-                                                    *
-                                                </span>
-                                            </label>
+                                            <label>Vehicle Type</label>
+
                                             <input
                                                 type="text"
                                                 name="vehicle_type"
-                                                value={
-                                                    formData.vehicle_type
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="e.g. 4WD SUV"
-                                                disabled={
-                                                    saving
-                                                }
+                                                value={formData.vehicle_type}
+                                                onChange={handleChange}
+                                                placeholder="e.g. SUV, Bus, Car"
+                                                maxLength={100}
+                                                disabled={saving}
                                             />
                                         </div>
-                                        {/* FUEL TYPE */}
+
                                         <div className="create-vehicle-group">
-                                            <label>
-                                                Fuel Type
-                                                <span className="required">
-                                                    *
-                                                </span>
-                                            </label>
+                                            <label>Fuel Type</label>
+
                                             <select
                                                 name="fuel_type"
-                                                value={
-                                                    formData.fuel_type
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
+                                                value={formData.fuel_type}
+                                                onChange={handleChange}
+                                                disabled={saving}
                                             >
                                                 <option value="">
                                                     Select Fuel Type
                                                 </option>
-                                                <option value="PETROL">
-                                                    Petrol
-                                                </option>
-                                                <option value="DIESEL">
-                                                    Diesel
-                                                </option>
-                                                <option value="ELECTRIC">
-                                                    Electric
-                                                </option>
-                                                <option value="HYBRID">
-                                                    Hybrid
-                                                </option>
+                                                <option value="Petrol">Petrol</option>
+                                                <option value="Diesel">Diesel</option>
+                                                <option value="Electric">Electric</option>
+                                                <option value="Hybrid">Hybrid</option>
+                                                <option value="CNG">CNG</option>
                                             </select>
                                         </div>
-                                        {/* TRIP TYPE */}
+
                                         <div className="create-vehicle-group">
                                             <label>
-                                                Trip Type
-                                                <span className="required">
-                                                    *
-                                                </span>
+                                                Vehicle Capacity
+                                                <span className="required">*</span>
                                             </label>
-                                            <select
-                                                name="trip_type"
-                                                value={
-                                                    formData.trip_type
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
-                                            >
-                                                <option value="">
-                                                    Select Trip Type
-                                                </option>
-                                                <option value="ONE_WAY">
-                                                    One Way
-                                                </option>
-                                                <option value="ROUND_TRIP">
-                                                    Round Trip
-                                                </option>
-                                            </select>
-                                        </div>
-                                        {/* CAPACITY */}
-                                        <div className="create-vehicle-group">
-                                            <label>
-                                                Total Seats
-                                                <span className="required">
-                                                    *
-                                                </span>
-                                            </label>
+
                                             <input
                                                 type="number"
                                                 name="capacity"
+                                                value={formData.capacity}
+                                                onChange={handleChange}
+                                                placeholder="e.g. 7"
                                                 min="1"
-                                                value={
-                                                    formData.capacity
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="e.g. 10"
-                                                disabled={
-                                                    saving
-                                                }
+                                                step="1"
+                                                disabled={saving}
                                             />
                                         </div>
-                                        {/* RESERVED SEATS */}
+
                                         <div className="create-vehicle-group">
-                                            <label>Reserved Seats</label>
-                                            <input type="number" name="reserved_seats" min="0" max={formData.capacity || undefined} value={formData.reserved_seats} onChange={handleChange} placeholder="e.g. 2" disabled={saving} />
-                                        </div>
-                                        {/* ROUTES */}
-                                        <div className="create-vehicle-routes">
-                                            <div className="create-vehicle-routes-header">
-                                                <label>Vehicle Routes <span className="required">*</span></label>
-                                                <button type="button" className="create-vehicle-add-route" onClick={handleAddRoute} disabled={saving}>+ Add Route</button>
-                                            </div>
-                                            {formData.routes.map((route, index) => (
-                                                <div className="create-vehicle-route-card" key={index}>
-                                                    <div className="create-vehicle-route-heading">
-                                                        <span>Route {index + 1}</span>
-                                                        {formData.routes.length > 1 && (
-                                                            <button type="button" className="create-vehicle-remove-route" onClick={() => handleRemoveRoute(index)} disabled={saving}>Remove</button>
-                                                        )}
-                                                    </div>
-                                                    <div className="create-vehicle-route-row">
-                                                        <div className="create-vehicle-group">
-                                                            <label>From Location <span className="required">*</span></label>
-                                                            <input type="text" value={route.from_location} onChange={(e) => handleRouteChange(index, "from_location", e.target.value)} placeholder="e.g. Kathmandu" disabled={saving} />
-                                                        </div>
-                                                        <div className="create-vehicle-group">
-                                                            <label>To Location <span className="required">*</span></label>
-                                                            <input type="text" value={route.to_location} onChange={(e) => handleRouteChange(index, "to_location", e.target.value)} placeholder="e.g. Pokhara" disabled={saving} />
-                                                        </div>
-                                                        <div className="create-vehicle-group">
-                                                            <label>Duration</label>
-                                                            <input type="text" value={route.duration} onChange={(e) => handleRouteChange(index, "duration", e.target.value)} placeholder="e.g. 5 Hours" disabled={saving} />
-                                                        </div>
-                                                        <div className="create-vehicle-group">
-                                                            <label>Price Per Person <span className="required">*</span></label>
-                                                            <input type="number" min="0" step="0.01" value={route.price} onChange={(e) => handleRouteChange(index, "price", e.target.value)} placeholder="e.g. 1200" disabled={saving} />
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            {/* ================================================= */}
-                            {/* LUGGAGE */}
-                            {/* ================================================= */}
-                            <div className="create-vehicle-card">
-                                <div className="create-vehicle-card-header">
-                                    <h2>
-                                        Luggage Information
-                                    </h2>
-                                    <p>
-                                        Enter baggage and
-                                        luggage allowance.
-                                    </p>
-                                </div>
-                                <div className="create-vehicle-card-body">
-                                    <div className="create-vehicle-grid">
-                                        <div className="create-vehicle-group">
-                                            <label>
-                                                Bags Per Person
-                                            </label>
+                                            <label>Bags Per Person</label>
+
                                             <input
                                                 type="number"
                                                 name="bags_per_person"
+                                                value={formData.bags_per_person}
+                                                onChange={handleChange}
+                                                placeholder="e.g. 2"
                                                 min="0"
-                                                value={
-                                                    formData.bags_per_person
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="e.g. 1"
-                                                disabled={
-                                                    saving
-                                                }
+                                                step="1"
+                                                disabled={saving}
                                             />
                                         </div>
+
                                         <div className="create-vehicle-group">
-                                            <label>
-                                                Max Luggage (kg)
-                                            </label>
+                                            <label>Maximum Luggage (KG)</label>
+
                                             <input
                                                 type="number"
-                                                name="max_luggage"
+                                                name="max_luggage_kg"
+                                                value={formData.max_luggage_kg}
+                                                onChange={handleChange}
+                                                placeholder="e.g. 25"
                                                 min="0"
                                                 step="0.01"
-                                                value={
-                                                    formData.max_luggage
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                placeholder="e.g. 20"
-                                                disabled={
-                                                    saving
-                                                }
+                                                disabled={saving}
                                             />
                                         </div>
+
+                                        <div className="create-vehicle-group">
+                                            <label>Display Order</label>
+
+                                            <input
+                                                type="number"
+                                                name="display_order"
+                                                value={formData.display_order}
+                                                onChange={handleChange}
+                                                min="0"
+                                                step="1"
+                                                disabled={saving}
+                                            />
+                                        </div>
+
                                     </div>
                                 </div>
                             </div>
-                            {/* ================================================= */}
-                            {/* AVAILABILITY */}
-                            {/* ================================================= */}
+
+                            {/* RENTAL INFORMATION */}
+
                             <div className="create-vehicle-card">
                                 <div className="create-vehicle-card-header">
-                                    <h2>
-                                        Vehicle Availability
-                                    </h2>
+                                    <h2>Rental Information</h2>
                                     <p>
-                                        Set the available
-                                        rental date range.
+                                        Add whole-vehicle rental options.
+                                        This section is optional if you add routes.
                                     </p>
                                 </div>
+
                                 <div className="create-vehicle-card-body">
-                                    <div className="create-vehicle-grid">
-                                        <div className="create-vehicle-group">
-                                            <label>
-                                                Available From
-                                            </label>
-                                            <input
-                                                type="date"
-                                                name="available_from"
-                                                value={
-                                                    formData.available_from
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
-                                            />
+                                    <div className="create-vehicle-routes">
+
+                                        <div className="create-vehicle-routes-header">
+                                            <label>Vehicle Rentals</label>
+
+                                            <button
+                                                type="button"
+                                                className="create-vehicle-add-route"
+                                                onClick={handleAddRental}
+                                                disabled={saving}
+                                            >
+                                                + Add Rental
+                                            </button>
                                         </div>
-                                        <div className="create-vehicle-group">
-                                            <label>
-                                                Available To
-                                            </label>
-                                            <input
-                                                type="date"
-                                                name="available_to"
-                                                value={
-                                                    formData.available_to
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                min={
-                                                    formData.available_from ||
-                                                    undefined
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
-                                            />
-                                        </div>
+
+                                        {formData.rentals.length === 0 && (
+                                            <p className="create-vehicle-empty">
+                                                No rentals added. Click Add Rental
+                                                to create a rental option.
+                                            </p>
+                                        )}
+
+                                        {formData.rentals.map((rental, index) => (
+                                            <div
+                                                className="create-vehicle-route-card"
+                                                key={index}
+                                            >
+                                                <div className="create-vehicle-route-heading">
+                                                    <span>Rental {index + 1}</span>
+
+                                                    <button
+                                                        type="button"
+                                                        className="create-vehicle-remove-route"
+                                                        onClick={() =>
+                                                            handleRemoveRental(index)
+                                                        }
+                                                        disabled={saving}
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </div>
+
+                                                <div className="create-vehicle-route-row">
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Rental Type
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <select
+                                                            value={rental.rental_type}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "rental_type",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        >
+                                                            <option value="ONE_WAY">
+                                                                One Way
+                                                            </option>
+                                                            <option value="TWO_WAY">
+                                                                Two Way
+                                                            </option>
+                                                            <option value="PRIVATE">
+                                                                Private
+                                                            </option>
+                                                        </select>
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            From Location
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="text"
+                                                            value={rental.from_location}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "from_location",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="e.g. Kathmandu"
+                                                            maxLength={255}
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            To Location
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="text"
+                                                            value={rental.to_location}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "to_location",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="e.g. Pokhara"
+                                                            maxLength={255}
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Rental Price
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="number"
+                                                            value={rental.price}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "price",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="Enter price"
+                                                            min="0"
+                                                            step="0.01"
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                </div>
+                                            </div>
+                                        ))}
+
                                     </div>
                                 </div>
                             </div>
-                            {/* ================================================= */}
-                            {/* IMAGES */}
-                            {/* ================================================= */}
+
+                            {/* ROUTE INFORMATION */}
+
                             <div className="create-vehicle-card">
                                 <div className="create-vehicle-card-header">
-                                    <h2>
-                                        Vehicle Images
-                                    </h2>
+                                    <h2>Route Information</h2>
                                     <p>
-                                        Upload images of
-                                        the vehicle. This
-                                        is optional.
+                                        Add shared-seat routes and configure
+                                        seat prices and availability dates.
                                     </p>
                                 </div>
+
+                                <div className="create-vehicle-card-body">
+                                    <div className="create-vehicle-routes">
+
+                                        <div className="create-vehicle-routes-header">
+                                            <label>Vehicle Routes</label>
+
+                                            <button
+                                                type="button"
+                                                className="create-vehicle-add-route"
+                                                onClick={handleAddRoute}
+                                                disabled={saving}
+                                            >
+                                                + Add Route
+                                            </button>
+                                        </div>
+
+                                        {formData.routes.length === 0 && (
+                                            <p className="create-vehicle-empty">
+                                                No routes added. Click Add Route
+                                                to create a shared-seat route.
+                                            </p>
+                                        )}
+
+                                        {formData.routes.map((route, index) => (
+                                            <div
+                                                className="create-vehicle-route-card"
+                                                key={index}
+                                            >
+                                                <div className="create-vehicle-route-heading">
+                                                    <span>Route {index + 1}</span>
+
+                                                    <button
+                                                        type="button"
+                                                        className="create-vehicle-remove-route"
+                                                        onClick={() =>
+                                                            handleRemoveRoute(index)
+                                                        }
+                                                        disabled={saving}
+                                                    >
+                                                        Remove
+                                                    </button>
+                                                </div>
+
+                                                <div className="create-vehicle-route-row">
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            From Location
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="text"
+                                                            value={route.from_location}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "from_location",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="e.g. Kathmandu"
+                                                            maxLength={255}
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            To Location
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="text"
+                                                            value={route.to_location}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "to_location",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="e.g. Pokhara"
+                                                            maxLength={255}
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Start Time
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="time"
+                                                            value={route.start_time}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "start_time",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            End Time
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="time"
+                                                            value={route.end_time}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "end_time",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Seat Price
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="number"
+                                                            value={route.seat_price}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "seat_price",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            placeholder="Enter seat price"
+                                                            min="0"
+                                                            step="0.01"
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Available From
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="date"
+                                                            value={route.from_date}
+                                                            min={today}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "from_date",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>
+                                                            Available To
+                                                            <span className="required">*</span>
+                                                        </label>
+
+                                                        <input
+                                                            type="date"
+                                                            value={route.to_date}
+                                                            min={route.from_date || today}
+                                                            onChange={(e) =>
+                                                                handleRouteChange(
+                                                                    index,
+                                                                    "to_date",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                </div>
+                                            </div>
+                                        ))}
+
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* VEHICLE IMAGES */}
+
+                            <div className="create-vehicle-card">
+                                <div className="create-vehicle-card-header">
+                                    <h2>Vehicle Images</h2>
+                                    <p>
+                                        Upload multiple images of the vehicle.
+                                        Images are optional.
+                                    </p>
+                                </div>
+
                                 <div className="create-vehicle-card-body">
                                     <div className="create-vehicle-image-section">
+
                                         <div className="create-vehicle-image-toolbar">
                                             <div>
-                                                <label>Vehicle Images</label>
-                                                <p>JPG, JPEG, PNG or WEBP. Maximum 5 MB per image.</p>
+                                                <label>Upload Images</label>
+                                                <p>
+                                                    JPG, JPEG, PNG or WEBP.
+                                                    Maximum 5 MB per image.
+                                                </p>
                                             </div>
-                                            <input ref={imageInputRef} className="create-vehicle-hidden-file" type="file" multiple accept=".jpg,.jpeg,.png,.webp" onChange={handleImageChange} disabled={saving} />
-                                            <button type="button" className="create-vehicle-add-image" onClick={() => imageInputRef.current?.click()} disabled={saving}>+ Add Image</button>
+
+                                            <input
+                                                ref={imageInputRef}
+                                                type="file"
+                                                className="create-vehicle-hidden-file"
+                                                accept=".jpg,.jpeg,.png,.webp"
+                                                multiple
+                                                onChange={handleImageChange}
+                                                disabled={saving}
+                                            />
+
+                                            <button
+                                                type="button"
+                                                className="create-vehicle-add-image"
+                                                onClick={() =>
+                                                    imageInputRef.current?.click()
+                                                }
+                                                disabled={saving}
+                                            >
+                                                + Add Image
+                                            </button>
                                         </div>
+
                                         {imagePreviews.length > 0 && (
                                             <div className="create-vehicle-images-preview-grid">
                                                 {imagePreviews.map((preview, index) => (
-                                                    <div className="create-vehicle-image-tile" key={preview}>
-                                                        <img src={preview} alt={`Vehicle preview ${index + 1}`} />
-                                                        <button type="button" className="create-vehicle-remove-image" onClick={() => handleRemoveImage(index)} disabled={saving}>Remove</button>
+                                                    <div
+                                                        className="create-vehicle-image-tile"
+                                                        key={index}
+                                                    >
+                                                        <img
+                                                            src={preview}
+                                                            alt={`Vehicle ${index + 1}`}
+                                                        />
+
+                                                        <button
+                                                            type="button"
+                                                            className="create-vehicle-remove-image"
+                                                            onClick={() =>
+                                                                handleRemoveImage(index)
+                                                            }
+                                                            disabled={saving}
+                                                        >
+                                                            Remove Image
+                                                        </button>
                                                     </div>
                                                 ))}
                                             </div>
                                         )}
+
                                     </div>
                                 </div>
                             </div>
-                            {/* ================================================= */}
+
                             {/* DESCRIPTION */}
-                            {/* ================================================= */}
+
                             <div className="create-vehicle-card">
                                 <div className="create-vehicle-card-header">
-                                    <h2>
-                                        Description
-                                    </h2>
+                                    <h2>Description</h2>
                                     <p>
-                                        Add additional
-                                        information about
+                                        Add additional information about
                                         the vehicle.
                                     </p>
                                 </div>
+
                                 <div className="create-vehicle-card-body">
                                     <div className="create-vehicle-group">
-                                        <label>
-                                            Description
-                                        </label>
+                                        <label>Vehicle Description</label>
+
                                         <textarea
                                             name="description"
-                                            value={
-                                                formData.description
-                                            }
-                                            onChange={
-                                                handleChange
-                                            }
-                                            rows="7"
+                                            value={formData.description}
+                                            onChange={handleChange}
                                             placeholder="Enter vehicle description..."
-                                            disabled={
-                                                saving
-                                            }
+                                            rows={5}
+                                            disabled={saving}
                                         />
                                     </div>
                                 </div>
                             </div>
-                            {/* ================================================= */}
-                            {/* ACTIONS */}
-                            {/* ================================================= */}
+
+                            {/* FORM ACTIONS */}
+
                             <div className="create-vehicle-actions">
                                 <button
                                     type="button"
                                     className="create-vehicle-cancel"
-                                    onClick={() =>
-                                        navigate(
-                                            "/vehicles"
-                                        )
-                                    }
+                                    onClick={() => navigate("/vehicles")}
                                     disabled={saving}
                                 >
                                     Cancel
                                 </button>
+
                                 <button
                                     type="submit"
                                     className="create-vehicle-submit"
                                     disabled={saving}
                                 >
-                                    {saving
-                                        ? "Creating..."
-                                        : "Create Vehicle"}
+                                    {saving ? "Creating..." : "Create Vehicle"}
                                 </button>
                             </div>
+
                         </form>
                     </div>
                 </main>
@@ -850,4 +1176,5 @@ const CreateVehicle = () => {
         </div>
     );
 };
+
 export default CreateVehicle;

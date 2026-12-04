@@ -388,6 +388,39 @@ export const getVehicleById = (id) => {
     return axiosInstance.get(`/vehicles/${id}`);
 };
 
+export const getTravelPurposes = () => {
+    return axiosInstance.get('/travel-purposes');
+};
+
+export const getRouteVehicleSeats = (rentalRouteVehicleId, travelDate) => {
+    return axiosInstance.get(`/rental-route-vehicles/${rentalRouteVehicleId}/seats`, {
+        params: { travel_date: travelDate },
+    });
+};
+
+export const getTravelPurposesCms = (page = 1, search = '', status = '') => {
+    const params = { page };
+    if (search) params.search = search;
+    if (status) params.status = status;
+    return axiosInstance.get('/travel-purposes/cms', { params });
+};
+
+export const createTravelPurpose = (data) => {
+    return axiosInstance.post('/travel-purposes/store', data);
+};
+
+export const updateTravelPurpose = (id, data) => {
+    return axiosInstance.put(`/travel-purposes/${id}`, data);
+};
+
+export const changeTravelPurposeStatus = (id, data) => {
+    return axiosInstance.put(`/travel-purposes/${id}/status`, data);
+};
+
+export const deleteTravelPurpose = (id) => {
+    return axiosInstance.delete(`/travel-purposes/${id}`);
+};
+
 
 // HELIS
 export const getAllHelisCms = (page = 1) => {
