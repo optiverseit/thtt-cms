@@ -26,6 +26,7 @@ const emptyForm = {
     author_name: "",
     quote: "",
     content: "",
+    blog_type: "IMAGE", // blog_type
     is_latest_news: false,
 };
 
@@ -172,6 +173,7 @@ const BlogManager = () => {
             author_name: blog.author_name || "",
             quote: blog.quote || "",
             content: blog.content || "",
+            blog_type: blog.blog_type || "IMAGE", // blog_type
             is_latest_news: !!blog.is_latest_news,
         });
         setTags(Array.isArray(blog.tags) ? blog.tags : []);
@@ -309,6 +311,7 @@ const BlogManager = () => {
         data.append("author_name", form.author_name);
         data.append("quote", form.quote);
         data.append("content", form.content === "<p><br></p>" ? "" : form.content);
+        data.append("blog_type", form.blog_type); // blog_type
         // Laravel's boolean rule accepts 1/0, not "true"/"false"
         data.append("is_latest_news", form.is_latest_news ? 1 : 0);
 
@@ -587,6 +590,21 @@ const BlogManager = () => {
                                                 {cat.name || cat.title}
                                             </option>
                                         ))}
+                                    </select>
+                                </div>
+
+                                {/* blog_type */}
+                                <div className="form-group">
+                                    <label>Blog Type *</label>
+                                    <select
+                                        name="blog_type"
+                                        value={form.blog_type}
+                                        onChange={handleChange}
+                                        required
+                                        className="modal-select"
+                                    >
+                                        <option value="IMAGE">Image</option>
+                                        <option value="VIDEO">Video</option>
                                     </select>
                                 </div>
 

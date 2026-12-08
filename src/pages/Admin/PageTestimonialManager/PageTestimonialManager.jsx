@@ -17,6 +17,7 @@ import Pagination from "../../../components/Pagination/Pagination";
 
 // Values must match PageTestimonial::PAGES in the backend
 const pageOptions = [
+    { label: "Home", value: "HOME" },
     { label: "Air Ticket", value: "AIR_TICKET" },
     { label: "Tours", value: "TOURS" },
     { label: "Adventure Activities", value: "ADVENTURE_ACTIVITIES" },

@@ -461,3 +461,24 @@
 }
 .edit-vehicle-route-number { color: #351255; font-size: 12px; font-weight: 600; }
 .edit-vehicle-remove-route { margin-left: auto; width: auto; padding: 5px 0; }
+
+.edit-vehicle-seat-names {
+    grid-column: 1 / -1;
+}
+
+.edit-vehicle-seat-names-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.edit-vehicle-seat-name-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.edit-vehicle-seat-name-item span {
+    font-weight: 600;
+    white-space: nowrap;
+}

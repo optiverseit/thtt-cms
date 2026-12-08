@@ -30,11 +30,19 @@ const getDateDifference = (fromDate, toDate) => {
     return Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1;
 };
 
+// Distinct seat names of a link, sorted by seat number: ["S1-A4", "S2-B5", "S3-B8"]
+const getSeatNames = (seats) =>
+    [...new Set((seats || []).map((s) => s.seat_name).filter(Boolean))].sort(
+        (a, b) => parseInt(a.slice(1), 10) - parseInt(b.slice(1), 10)
+    );
+
 const emptyRental = () => ({
     rental_type: "",
     from_location: "",
     to_location: "",
     price: "",
+    available_from: "",
+    available_to: "",
 });
 
 const emptyRoute = () => ({
@@ -43,6 +51,7 @@ const emptyRoute = () => ({
     start_time: "",
     end_time: "",
     seat_price: "",
+    seat_names: [],
     from_date: getLocalDate(),
     to_date: getLocalDate(),
 });
@@ -207,6 +216,20 @@ const EditVehicle = () => {
         );
     };
 
+    // One seat name at a time (seatIndex 0 = seat S1, 1 = S2, ...)
+    const handleSeatNameChange = (routeIndex, seatIndex, value) => {
+        setRoutes((prev) =>
+            prev.map((route, i) => {
+                if (i !== routeIndex) return route;
+
+                const seatNames = [...(route.seat_names || [])];
+                seatNames[seatIndex] = value;
+
+                return { ...route, seat_names: seatNames };
+            })
+        );
+    };
+
     const handleRemoveRoute = (index) => {
         setRoutes((prev) =>
             prev.filter((_, routeIndex) => routeIndex !== index)
@@ -342,6 +365,15 @@ const EditVehicle = () => {
             ) {
                 return `Please enter a valid price for rental ${index + 1}.`;
             }
+
+            // Rental availability dates are optional, but must be in order
+            if (
+                rental.available_from &&
+                rental.available_to &&
+                rental.available_to < rental.available_from
+            ) {
+                return `Available To date cannot be before Available From date for rental ${index + 1}.`;
+            }
         }
 
         // VALIDATE ROUTES
@@ -364,6 +396,26 @@ const EditVehicle = () => {
                 Number(route.seat_price) < 0
             ) {
                 return `Please enter a valid seat price for route ${index + 1}.`;
+            }
+
+            // Seat names: optional, but all or none, and unique
+            const capacity = Number(formData.capacity);
+            const seatNames = Array.from({ length: capacity }, (_, k) =>
+                (route.seat_names?.[k] ?? "").trim()
+            );
+            const filledCount = seatNames.filter(Boolean).length;
+
+            if (filledCount > 0) {
+                if (filledCount < capacity) {
+                    return `Enter all ${capacity} seat names for route ${index + 1}, or leave them all empty.`;
+                }
+
+                if (
+                    new Set(seatNames.map((n) => n.toLowerCase())).size !==
+                    capacity
+                ) {
+                    return `Seat names must be unique for route ${index + 1}.`;
+                }
             }
 
             if (!route.from_date || !route.to_date) {
@@ -450,6 +502,20 @@ const EditVehicle = () => {
                 `rentals[${index}][price]`,
                 rental.price
             );
+
+            if (rental.available_from) {
+                data.append(
+                    `rentals[${index}][available_from]`,
+                    rental.available_from
+                );
+            }
+
+            if (rental.available_to) {
+                data.append(
+                    `rentals[${index}][available_to]`,
+                    rental.available_to
+                );
+            }
         });
 
         // ADD ROUTES
@@ -478,6 +544,18 @@ const EditVehicle = () => {
                 `routes[${index}][seat_price]`,
                 route.seat_price
             );
+
+            // Seat names: one per seat, sent only when all are filled
+            const capacity = Number(formData.capacity);
+            const seatNames = Array.from({ length: capacity }, (_, k) =>
+                (route.seat_names?.[k] ?? "").trim()
+            );
+
+            if (seatNames.every(Boolean)) {
+                seatNames.forEach((name, k) => {
+                    data.append(`routes[${index}][seat_names][${k}]`, name);
+                });
+            }
 
             data.append(
                 `routes[${index}][from_date]`,
@@ -720,6 +798,9 @@ const EditVehicle = () => {
                                                 const seatPrice =
                                                     link.seats?.[0]?.price ?? "";
 
+                                                // Seat names stored on this link's seats
+                                                const seatNames = getSeatNames(link.seats);
+
                                                 return (
                                                     <div
                                                         className="edit-vehicle-route-card"
@@ -791,6 +872,24 @@ const EditVehicle = () => {
                                                                             disabled
                                                                         />
                                                                     </div>
+
+                                                                    <div className="edit-vehicle-group">
+                                                                        <label>Available From</label>
+                                                                        <input
+                                                                            type="date"
+                                                                            value={formatDateForInput(rental.available_from)}
+                                                                            disabled
+                                                                        />
+                                                                    </div>
+
+                                                                    <div className="edit-vehicle-group">
+                                                                        <label>Available To</label>
+                                                                        <input
+                                                                            type="date"
+                                                                            value={formatDateForInput(rental.available_to)}
+                                                                            disabled
+                                                                        />
+                                                                    </div>
                                                                 </>
                                                             )}
 
@@ -837,6 +936,17 @@ const EditVehicle = () => {
                                                                         <input
                                                                             type="date"
                                                                             value={formatDateForInput(route.available_to)}
+                                                                            disabled
+                                                                        />
+                                                                    </div>
+
+                                                                    {/* Seat Names */}
+                                                                    <div className="edit-vehicle-group edit-vehicle-seat-names">
+                                                                        <label>Seat Names</label>
+                                                                        <input
+                                                                            type="text"
+                                                                            value={seatNames.join(", ")}
+                                                                            placeholder="-"
                                                                             disabled
                                                                         />
                                                                     </div>
@@ -977,6 +1087,33 @@ const EditVehicle = () => {
                                                             handleRentalChange(index, "price", e.target.value)
                                                         }
                                                         placeholder="e.g. 5000"
+                                                        disabled={saving}
+                                                    />
+                                                </div>
+
+                                                <div className="edit-vehicle-group">
+                                                    <label>Available From</label>
+
+                                                    <input
+                                                        type="date"
+                                                        value={rental.available_from}
+                                                        onChange={(e) =>
+                                                            handleRentalChange(index, "available_from", e.target.value)
+                                                        }
+                                                        disabled={saving}
+                                                    />
+                                                </div>
+
+                                                <div className="edit-vehicle-group">
+                                                    <label>Available To</label>
+
+                                                    <input
+                                                        type="date"
+                                                        min={rental.available_from || undefined}
+                                                        value={rental.available_to}
+                                                        onChange={(e) =>
+                                                            handleRentalChange(index, "available_to", e.target.value)
+                                                        }
                                                         disabled={saving}
                                                     />
                                                 </div>
@@ -1152,6 +1289,47 @@ const EditVehicle = () => {
                                                         }
                                                         disabled={saving}
                                                     />
+                                                </div>
+
+                                                {/* Seat Names: one per seat */}
+                                                <div className="edit-vehicle-group edit-vehicle-seat-names">
+                                                    <label>Seat Names</label>
+
+                                                    {Number(formData.capacity) >= 1 ? (
+                                                        <div className="edit-vehicle-seat-names-grid">
+                                                            {Array.from(
+                                                                { length: Number(formData.capacity) },
+                                                                (_, k) => (
+                                                                    <div
+                                                                        className="edit-vehicle-seat-name-item"
+                                                                        key={k}
+                                                                    >
+                                                                        <span>S{k + 1}-</span>
+                                                                        <input
+                                                                            type="text"
+                                                                            value={route.seat_names?.[k] ?? ""}
+                                                                            onChange={(e) =>
+                                                                                handleSeatNameChange(
+                                                                                    index,
+                                                                                    k,
+                                                                                    e.target.value
+                                                                                )
+                                                                            }
+                                                                            placeholder="e.g. A4"
+                                                                            maxLength={50}
+                                                                            disabled={saving}
+                                                                        />
+                                                                    </div>
+                                                                )
+                                                            )}
+                                                        </div>
+                                                    ) : (
+                                                        <small>Enter the vehicle capacity first.</small>
+                                                    )}
+
+                                                    <small>
+                                                        Optional. Fill all seats or leave them all empty.
+                                                    </small>
                                                 </div>
 
                                             </div>
