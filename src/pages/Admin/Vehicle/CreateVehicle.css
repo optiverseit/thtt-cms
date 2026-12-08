@@ -675,3 +675,24 @@
         align-items: flex-start;
     }
 }
+
+.create-vehicle-seat-names {
+    grid-column: 1 / -1;
+}
+
+.create-vehicle-seat-names-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.create-vehicle-seat-name-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.create-vehicle-seat-name-item span {
+    font-weight: 600;
+    white-space: nowrap;
+}

@@ -1,4 +1,3 @@
-
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -57,6 +56,8 @@ const CreateVehicle = () => {
                     from_location: "",
                     to_location: "",
                     price: "",
+                    available_from: "",
+                    available_to: "",
                 },
             ],
         }));
@@ -95,6 +96,7 @@ const CreateVehicle = () => {
                     start_time: "",
                     end_time: "",
                     seat_price: "",
+                    seat_names: [],
                     from_date: "",
                     to_date: "",
                 },
@@ -110,6 +112,21 @@ const CreateVehicle = () => {
                     ? { ...route, [field]: value }
                     : route
             ),
+        }));
+    };
+
+    // One seat name at a time (seatIndex 0 = seat S1, 1 = S2, ...)
+    const handleSeatNameChange = (routeIndex, seatIndex, value) => {
+        setFormData((prev) => ({
+            ...prev,
+            routes: prev.routes.map((route, i) => {
+                if (i !== routeIndex) return route;
+
+                const seatNames = [...(route.seat_names || [])];
+                seatNames[seatIndex] = value;
+
+                return { ...route, seat_names: seatNames };
+            }),
         }));
     };
 
@@ -284,6 +301,15 @@ const CreateVehicle = () => {
             ) {
                 return `Enter a valid price for rental ${index + 1}.`;
             }
+
+            // Rental availability dates are optional, but must be in order
+            if (
+                rental.available_from &&
+                rental.available_to &&
+                rental.available_to < rental.available_from
+            ) {
+                return `Available To date cannot be before Available From date for rental ${index + 1}.`;
+            }
         }
 
         // Validate routes.
@@ -308,6 +334,26 @@ const CreateVehicle = () => {
                 Number(route.seat_price) < 0
             ) {
                 return `Enter a valid seat price for route ${routeNumber}.`;
+            }
+
+            // Seat names: optional, but all or none, and unique
+            const capacity = Number(formData.capacity);
+            const seatNames = Array.from({ length: capacity }, (_, k) =>
+                (route.seat_names?.[k] ?? "").trim()
+            );
+            const filledCount = seatNames.filter(Boolean).length;
+
+            if (filledCount > 0) {
+                if (filledCount < capacity) {
+                    return `Enter all ${capacity} seat names for route ${routeNumber}, or leave them all empty.`;
+                }
+
+                if (
+                    new Set(seatNames.map((n) => n.toLowerCase())).size !==
+                    capacity
+                ) {
+                    return `Seat names must be unique for route ${routeNumber}.`;
+                }
             }
 
             if (!route.from_date || !route.to_date) {
@@ -403,6 +449,20 @@ const CreateVehicle = () => {
                 `rentals[${index}][price]`,
                 rental.price
             );
+
+            if (rental.available_from) {
+                data.append(
+                    `rentals[${index}][available_from]`,
+                    rental.available_from
+                );
+            }
+
+            if (rental.available_to) {
+                data.append(
+                    `rentals[${index}][available_to]`,
+                    rental.available_to
+                );
+            }
         });
 
         // Routes
@@ -431,6 +491,18 @@ const CreateVehicle = () => {
                 `routes[${index}][seat_price]`,
                 route.seat_price
             );
+
+            // Seat names: one per seat, sent only when all are filled
+            const capacity = Number(formData.capacity);
+            const seatNames = Array.from({ length: capacity }, (_, k) =>
+                (route.seat_names?.[k] ?? "").trim()
+            );
+
+            if (seatNames.every(Boolean)) {
+                seatNames.forEach((name, k) => {
+                    data.append(`routes[${index}][seat_names][${k}]`, name);
+                });
+            }
 
             data.append(
                 `routes[${index}][from_date]`,
@@ -824,6 +896,41 @@ const CreateVehicle = () => {
                                                         />
                                                     </div>
 
+                                                    <div className="create-vehicle-group">
+                                                        <label>Available From</label>
+
+                                                        <input
+                                                            type="date"
+                                                            value={rental.available_from}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "available_from",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
+                                                    <div className="create-vehicle-group">
+                                                        <label>Available To</label>
+
+                                                        <input
+                                                            type="date"
+                                                            value={rental.available_to}
+                                                            min={rental.available_from || undefined}
+                                                            onChange={(e) =>
+                                                                handleRentalChange(
+                                                                    index,
+                                                                    "available_to",
+                                                                    e.target.value
+                                                                )
+                                                            }
+                                                            disabled={saving}
+                                                        />
+                                                    </div>
+
                                                 </div>
                                             </div>
                                         ))}
@@ -1035,6 +1142,47 @@ const CreateVehicle = () => {
                                                             }
                                                             disabled={saving}
                                                         />
+                                                    </div>
+
+                                                    {/* Seat Names: one per seat */}
+                                                    <div className="create-vehicle-group create-vehicle-seat-names">
+                                                        <label>Seat Names</label>
+
+                                                        {Number(formData.capacity) >= 1 ? (
+                                                            <div className="create-vehicle-seat-names-grid">
+                                                                {Array.from(
+                                                                    { length: Number(formData.capacity) },
+                                                                    (_, k) => (
+                                                                        <div
+                                                                            className="create-vehicle-seat-name-item"
+                                                                            key={k}
+                                                                        >
+                                                                            <span>S{k + 1}-</span>
+                                                                            <input
+                                                                                type="text"
+                                                                                value={route.seat_names?.[k] ?? ""}
+                                                                                onChange={(e) =>
+                                                                                    handleSeatNameChange(
+                                                                                        index,
+                                                                                        k,
+                                                                                        e.target.value
+                                                                                    )
+                                                                                }
+                                                                                placeholder="e.g. A4"
+                                                                                maxLength={50}
+                                                                                disabled={saving}
+                                                                            />
+                                                                        </div>
+                                                                    )
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <small>Enter the vehicle capacity first.</small>
+                                                        )}
+
+                                                        <small>
+                                                            Optional. Fill all seats or leave them all empty.
+                                                        </small>
                                                     </div>
 
                                                 </div>
