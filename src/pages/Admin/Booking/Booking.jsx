@@ -88,6 +88,9 @@ const emptyVehicleForm = {
     number_of_people: 1,
     start_date: "",
     end_date: "",
+    from_location: "",
+    to_location: "",
+    number_of_days: "",
     seat_ids: [],
     applicant: { ...emptyApplicant },
 };
@@ -321,15 +324,22 @@ const Booking = () => {
                 ? routeOptions
                 : [];
 
-    const selectedOption = allOptions.find(
-        (o) => String(o.id) === String(vehicleForm.rental_route_vehicle_id)
-    );
+    // Private rental: there is no rental to pick, so the private rental is selected automatically
+    const isPrivateSelected =
+        vehicleForm.booking_mode === "RENTAL" && vehicleForm.rental_type === "PRIVATE";
+
+    const selectedOption = isPrivateSelected
+        ? availableOptions[0]
+        : allOptions.find(
+            (o) => String(o.id) === String(vehicleForm.rental_route_vehicle_id)
+        );
     const optionIsRental = isRentalOption(selectedOption);
     const optionIsRoute = Boolean(selectedOption) && !optionIsRental;
 
     const rentalType = selectedOption?.rental?.rental_type;
     const endDateRequired = optionIsRental && ["TWO_WAY", "PRIVATE"].includes(rentalType);
     const endDateDisabled = optionIsRoute || (optionIsRental && rentalType === "ONE_WAY");
+    const isPrivateRental = optionIsRental && rentalType === "PRIVATE";
 
     // Fetch seats for a seat based route on the selected travel date
     useEffect(() => {
@@ -360,14 +370,29 @@ const Booking = () => {
     );
 
     // Rental => whole vehicle price (NOT multiplied by people)
+    // Private rental => rental price x number of days
     // Route  => sum of selected seat prices
     const vehicleTotal = useMemo(() => {
-        if (optionIsRental) return Number(selectedOption?.rental?.price) || 0;
+        if (optionIsRental) {
+            const price = Number(selectedOption?.rental?.price) || 0;
+            if (isPrivateRental) {
+                const days = Number(vehicleForm.number_of_days) || 0;
+                return days > 0 ? price * days : price;
+            }
+            return price;
+        }
         if (optionIsRoute) {
             return selectedSeats.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
         }
         return "";
-    }, [optionIsRental, optionIsRoute, selectedOption, selectedSeats]);
+    }, [
+        optionIsRental,
+        optionIsRoute,
+        isPrivateRental,
+        vehicleForm.number_of_days,
+        selectedOption,
+        selectedSeats,
+    ]);
 
     const vehiclePeopleCount = optionIsRoute
         ? vehicleForm.seat_ids.length
@@ -543,6 +568,9 @@ const Booking = () => {
                 updated.seat_ids = [];
                 updated.end_date = "";
                 updated.number_of_people = 1;
+                updated.from_location = "";
+                updated.to_location = "";
+                updated.number_of_days = "";
             }
             if (name === "vehicle_id") {
                 updated.booking_mode = "";
@@ -555,6 +583,9 @@ const Booking = () => {
                 updated.seat_ids = [];
                 updated.end_date = "";
                 updated.number_of_people = 1;
+                updated.from_location = "";
+                updated.to_location = "";
+                updated.number_of_days = "";
             }
             if (name === "start_date") {
                 updated.seat_ids = [];
@@ -719,9 +750,15 @@ const Booking = () => {
         }
         formData.append("frontend_total_amount", vehicleTotal === "" ? 0 : vehicleTotal);
 
-        formData.append("rental_route_vehicle_id", vehicleForm.rental_route_vehicle_id);
+        formData.append("rental_route_vehicle_id", selectedOption.id);
         formData.append("travel_purpose_id", vehicleForm.travel_purpose_id);
         if (vehicleForm.purpose) formData.append("purpose", vehicleForm.purpose);
+
+        if (isPrivateRental) {
+            formData.append("from_location", vehicleForm.from_location.trim());
+            formData.append("to_location", vehicleForm.to_location.trim());
+            formData.append("number_of_days", vehicleForm.number_of_days);
+        }
 
         if (optionIsRoute) {
             vehicleForm.seat_ids.forEach((seatId, i) => {
@@ -1604,6 +1641,12 @@ const Booking = () => {
                                                                 : "-"
                                                         )
                                                         : renderDetailField("Route", getRouteLabel(rrv?.route))}
+                                                    {first?.from_location &&
+                                                        renderDetailField("From Location", first.from_location)}
+                                                    {first?.to_location &&
+                                                        renderDetailField("To Location", first.to_location)}
+                                                    {first?.days != null &&
+                                                        renderDetailField("Days", first.days)}
                                                     {!rentalBooking &&
                                                         renderDetailField(
                                                             "Seats",
@@ -2158,6 +2201,7 @@ const Booking = () => {
                                     <div />
                                 )}
 
+                                {!isPrivateSelected && (
                                 <div className="form-group" style={{ gridColumn: "span 2" }}>
                                     <label>{vehicleForm.booking_mode === "ROUTE" ? "Route *" : "Rental *"}</label>
                                     <select
@@ -2196,6 +2240,51 @@ const Booking = () => {
                                         </p>
                                     )}
                                 </div>
+                                )}
+
+                                {isPrivateRental && (
+                                    <>
+                                        <div className="form-group">
+                                            <label>From Location *</label>
+                                            <input
+                                                type="text"
+                                                name="from_location"
+                                                maxLength={255}
+                                                placeholder="e.g. Kathmandu"
+                                                value={vehicleForm.from_location}
+                                                onChange={handleVehicleInputChange}
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label>To Location *</label>
+                                            <input
+                                                type="text"
+                                                name="to_location"
+                                                maxLength={255}
+                                                placeholder="e.g. Pokhara"
+                                                value={vehicleForm.to_location}
+                                                onChange={handleVehicleInputChange}
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="form-group">
+                                            <label>Number of Days *</label>
+                                            <input
+                                                type="number"
+                                                min="1"
+                                                step="1"
+                                                name="number_of_days"
+                                                placeholder="e.g. 3"
+                                                value={vehicleForm.number_of_days}
+                                                onChange={handleVehicleInputChange}
+                                                required
+                                            />
+                                        </div>
+                                    </>
+                                )}
 
                                 <div className="form-group">
                                     <label>Travel Purpose *</label>
