@@ -18,6 +18,8 @@ const CreateVehicle = () => {
     const [formData, setFormData] = useState({
         name: "",
         vehicle_type: "",
+        class: "",
+        facilities: "",
         fuel_type: "",
         capacity: "",
         bags_per_person: "",
@@ -286,12 +288,15 @@ const CreateVehicle = () => {
                 return `Please select rental type for rental ${index + 1}.`;
             }
 
-            if (!rental.from_location.trim()) {
-                return `From location is required for rental ${index + 1}.`;
-            }
+            // Locations are not used for Private rentals
+            if (rental.rental_type !== "PRIVATE") {
+                if (!rental.from_location.trim()) {
+                    return `From location is required for rental ${index + 1}.`;
+                }
 
-            if (!rental.to_location.trim()) {
-                return `To location is required for rental ${index + 1}.`;
+                if (!rental.to_location.trim()) {
+                    return `To location is required for rental ${index + 1}.`;
+                }
             }
 
             if (
@@ -412,6 +417,14 @@ const CreateVehicle = () => {
             data.append("vehicle_type", formData.vehicle_type.trim());
         }
 
+        if (formData.class.trim()) {
+            data.append("class", formData.class.trim());
+        }
+
+        if (formData.facilities.trim()) {
+            data.append("facilities", formData.facilities.trim());
+        }
+
         if (formData.fuel_type.trim()) {
             data.append("fuel_type", formData.fuel_type.trim());
         }
@@ -435,15 +448,18 @@ const CreateVehicle = () => {
                 rental.rental_type
             );
 
-            data.append(
-                `rentals[${index}][from_location]`,
-                rental.from_location.trim()
-            );
+            // Locations are not sent for Private rentals
+            if (rental.rental_type !== "PRIVATE") {
+                data.append(
+                    `rentals[${index}][from_location]`,
+                    rental.from_location.trim()
+                );
 
-            data.append(
-                `rentals[${index}][to_location]`,
-                rental.to_location.trim()
-            );
+                data.append(
+                    `rentals[${index}][to_location]`,
+                    rental.to_location.trim()
+                );
+            }
 
             data.append(
                 `rentals[${index}][price]`,
@@ -659,6 +675,34 @@ const CreateVehicle = () => {
                                         </div>
 
                                         <div className="create-vehicle-group">
+                                            <label>Class</label>
+
+                                            <input
+                                                type="text"
+                                                name="class"
+                                                value={formData.class}
+                                                onChange={handleChange}
+                                                placeholder="e.g. Economy, VIP, Deluxe"
+                                                maxLength={100}
+                                                disabled={saving}
+                                            />
+                                        </div>
+
+                                        <div className="create-vehicle-group">
+                                            <label>Facilities</label>
+
+                                            <input
+                                                type="text"
+                                                name="facilities"
+                                                value={formData.facilities}
+                                                onChange={handleChange}
+                                                placeholder="e.g. AC, WiFi, Charging Port"
+                                                maxLength={255}
+                                                disabled={saving}
+                                            />
+                                        </div>
+
+                                        <div className="create-vehicle-group">
                                             <label>Fuel Type</label>
 
                                             <select
@@ -829,49 +873,53 @@ const CreateVehicle = () => {
                                                         </select>
                                                     </div>
 
-                                                    <div className="create-vehicle-group">
-                                                        <label>
-                                                            From Location
-                                                            <span className="required">*</span>
-                                                        </label>
+                                                    {rental.rental_type !== "PRIVATE" && (
+                                                        <>
+                                                            <div className="create-vehicle-group">
+                                                                <label>
+                                                                    From Location
+                                                                    <span className="required">*</span>
+                                                                </label>
 
-                                                        <input
-                                                            type="text"
-                                                            value={rental.from_location}
-                                                            onChange={(e) =>
-                                                                handleRentalChange(
-                                                                    index,
-                                                                    "from_location",
-                                                                    e.target.value
-                                                                )
-                                                            }
-                                                            placeholder="e.g. Kathmandu"
-                                                            maxLength={255}
-                                                            disabled={saving}
-                                                        />
-                                                    </div>
+                                                                <input
+                                                                    type="text"
+                                                                    value={rental.from_location}
+                                                                    onChange={(e) =>
+                                                                        handleRentalChange(
+                                                                            index,
+                                                                            "from_location",
+                                                                            e.target.value
+                                                                        )
+                                                                    }
+                                                                    placeholder="e.g. Kathmandu"
+                                                                    maxLength={255}
+                                                                    disabled={saving}
+                                                                />
+                                                            </div>
 
-                                                    <div className="create-vehicle-group">
-                                                        <label>
-                                                            To Location
-                                                            <span className="required">*</span>
-                                                        </label>
+                                                            <div className="create-vehicle-group">
+                                                                <label>
+                                                                    To Location
+                                                                    <span className="required">*</span>
+                                                                </label>
 
-                                                        <input
-                                                            type="text"
-                                                            value={rental.to_location}
-                                                            onChange={(e) =>
-                                                                handleRentalChange(
-                                                                    index,
-                                                                    "to_location",
-                                                                    e.target.value
-                                                                )
-                                                            }
-                                                            placeholder="e.g. Pokhara"
-                                                            maxLength={255}
-                                                            disabled={saving}
-                                                        />
-                                                    </div>
+                                                                <input
+                                                                    type="text"
+                                                                    value={rental.to_location}
+                                                                    onChange={(e) =>
+                                                                        handleRentalChange(
+                                                                            index,
+                                                                            "to_location",
+                                                                            e.target.value
+                                                                        )
+                                                                    }
+                                                                    placeholder="e.g. Pokhara"
+                                                                    maxLength={255}
+                                                                    disabled={saving}
+                                                                />
+                                                            </div>
+                                                        </>
+                                                    )}
 
                                                     <div className="create-vehicle-group">
                                                         <label>
