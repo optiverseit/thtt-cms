@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { loginUser, googleLogin } from "../../api/BackendApi";
 import Swal from "sweetalert2";
 import { GoogleLogin } from "@react-oauth/google";
+import thttLogo from "../../assets/thtt-logo.png";
 import "./Login.css";
 
 const Login = () => {
@@ -261,22 +262,21 @@ const Login = () => {
 
             <div className="login-left">
                 <div className="login-brand">
-                    <div className="brand-icon">
-                        <span>▲</span>
-                    </div>
+                    <img
+                        src={thttLogo}
+                        alt="Trip Himalaya Tours & Travel Pvt. Ltd."
+                        className="login-brand-logo"
+                    />
 
                     <div className="brand-text">
                         <h2>Trip Himalaya</h2>
-                        <p>TOURS & TRAVEL</p>
+                        <p>Tours &amp; Travel Pvt. Ltd.</p>
+                        <div className="login-brand-accent" />
                     </div>
                 </div>
 
                 <div className="login-container">
                     <div className="login-header">
-                        <span className="welcome-label">
-                            WELCOME BACK
-                        </span>
-
                         <h1>Login to your account</h1>
 
                         <p>
@@ -422,6 +422,15 @@ const Login = () => {
                         and everything that makes every journey
                         extraordinary.
                     </p>
+
+                    <a
+                        href="https://triphimalaya.com.np"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="official-site-link"
+                    >
+                        Visit Official Website: triphimalaya.com.np ↗
+                    </a>
                 </div>
             </div>
         </div>
