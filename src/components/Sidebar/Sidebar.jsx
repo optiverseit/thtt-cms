@@ -1,11 +1,31 @@
-import { useState } from "react";
-import { FaThLarge, FaLayerGroup, FaBoxOpen, FaCar,FaPlane , FaHelicopter, FaCalendarCheck, FaGlobeAsia, FaBriefcase, FaPassport, FaShieldAlt, FaHotel, FaFileAlt, FaBookOpen, FaUsers, FaUserShield, FaCog, FaImages } from "react-icons/fa";
+import { useEffect, useState } from "react";
+import { FaThLarge, FaLayerGroup, FaBoxOpen, FaCar, FaPlane, FaHelicopter, FaCalendarCheck, FaGlobeAsia, FaBriefcase, FaPassport, FaShieldAlt, FaHotel, FaFileAlt, FaBookOpen, FaUsers, FaUserShield, FaSignOutAlt, FaImages, FaTimes } from "react-icons/fa";
 import { useLocation, useNavigate } from "react-router-dom";
+import Swal from "sweetalert2";
 import "./Sidebar.css";
 
 const Sidebar = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const handleToggle = () => setMobileOpen((prev) => !prev);
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("thtt:toggle-sidebar", handleToggle);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("thtt:toggle-sidebar", handleToggle);
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const navigateAndClose = (path) => {
+    setMobileOpen(false);
+    navigate(path);
+  };
   // Role-based sidebar visibility
   const role = (localStorage.getItem("role") || "").toLowerCase().trim();
   const isAdmin = role === "admin";
@@ -128,22 +148,66 @@ const Sidebar = () => {
     );
   };
 
-  return (
-    <aside className="sidebar">
-      <div className="sidebar-brand">
-        <div className="sidebar-logo">▲</div>
+  const handleLogout = async () => {
+    const result = await Swal.fire({
+      icon: "question",
+      title: "Logout?",
+      text: "Are you sure you want to logout?",
+      showCancelButton: true,
+      confirmButtonText: "Logout",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#f52d91",
+      cancelButtonColor: "#77717d",
+    });
 
-        <div className="sidebar-brand-text">
-          <h2>Trip Himalaya</h2>
-          <span>CMS</span>
+    if (result.isConfirmed) {
+      localStorage.clear();
+
+      await Swal.fire({
+        icon: "success",
+        title: "Logged Out",
+        text: "You have been logged out successfully.",
+        timer: 1300,
+        showConfirmButton: false,
+      });
+
+      navigate("/login", {
+        replace: true,
+      });
+    }
+  };
+
+  return (
+    <>
+      {mobileOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+      <aside className={`sidebar ${mobileOpen ? "mobile-open" : ""}`}>
+        <div className="sidebar-brand">
+          <div className="sidebar-brand-text">
+            <h2>Trip Himalaya</h2>
+            <p className="sidebar-brand-sub">Tours &amp; Travel Pvt. Ltd.</p>
+            <div className="sidebar-brand-accent" />
+          </div>
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close menu"
+          >
+            <FaTimes />
+          </button>
         </div>
-      </div>
 
       <nav className="sidebar-menu">
         <button
           className={`menu-item ${location.pathname === "/dashboard" ? "active" : ""
             }`}
-          onClick={() => navigate("/dashboard")}
+          onClick={() => navigateAndClose("/dashboard")}
         >
           <span className="menu-icon"><FaThLarge /></span>
           <span>Dashboard</span>
@@ -153,7 +217,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/categories") ? "active" : ""
               }`}
-            onClick={() => navigate("/categories")}
+            onClick={() => navigateAndClose("/categories")}
           >
             <span className="menu-icon"><FaLayerGroup /></span>
             <span>Categories</span>
@@ -185,7 +249,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${location.pathname === "/packages" ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages")}
+                  onClick={() => navigateAndClose("/packages")}
                 >
                   All Packages
                 </button>
@@ -193,7 +257,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/inclusions") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/inclusions")}
+                  onClick={() => navigateAndClose("/packages/inclusions")}
                 >
                   Inclusions
                 </button>
@@ -201,7 +265,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/exclusions") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/exclusions")}
+                  onClick={() => navigateAndClose("/packages/exclusions")}
                 >
                   Exclusions
                 </button>
@@ -209,7 +273,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/restrictions") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/restrictions")}
+                  onClick={() => navigateAndClose("/packages/restrictions")}
                 >
                   Restrictions
                 </button>
@@ -217,7 +281,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/what-to-bring") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/what-to-bring")}
+                  onClick={() => navigateAndClose("/packages/what-to-bring")}
                 >
                   What to Bring
                 </button>
@@ -225,7 +289,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/faqs") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/faqs")}
+                  onClick={() => navigateAndClose("/packages/faqs")}
                 >
                   FAQs
                 </button>
@@ -233,7 +297,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/pricing-tiers") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/pricing-tiers")}
+                  onClick={() => navigateAndClose("/packages/pricing-tiers")}
                 >
                   Pricing Tiers
                 </button>
@@ -241,7 +305,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/itineraries") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/itineraries")}
+                  onClick={() => navigateAndClose("/packages/itineraries")}
                 >
                   Itineraries
                 </button>
@@ -249,7 +313,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/testimonials") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/testimonials")}
+                  onClick={() => navigateAndClose("/packages/testimonials")}
                 >
                   Testimonials
                 </button>
@@ -257,7 +321,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/gallery") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/gallery")}
+                  onClick={() => navigateAndClose("/packages/gallery")}
                 >
                   Gallery
                 </button>
@@ -265,7 +329,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/policy") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/policy")}
+                  onClick={() => navigateAndClose("/packages/policy")}
                 >
                   Policies
                 </button>
@@ -273,7 +337,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/packages/highlights") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/packages/highlights")}
+                  onClick={() => navigateAndClose("/packages/highlights")}
                 >
                   Highlights
                 </button>
@@ -286,7 +350,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/vehicles") ? "active" : ""
               }`}
-            onClick={() => navigate("/vehicles")}
+            onClick={() => navigateAndClose("/vehicles")}
           >
             <span className="menu-icon"><FaCar /></span>
             <span>Vehicles</span>
@@ -297,7 +361,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/travel-purpose") ? "active" : ""
               }`}
-            onClick={() => navigate("/travel-purpose")}
+            onClick={() => navigateAndClose("/travel-purpose")}
           >
             <span className="menu-icon"><FaPlane /></span>
             <span>Travel Purpose</span>
@@ -308,7 +372,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/helis") ? "active" : ""
               }`}
-            onClick={() => navigate("/helis")}
+            onClick={() => navigateAndClose("/helis")}
           >
             <span className="menu-icon"><FaHelicopter /></span>
             <span>Helis</span>
@@ -319,7 +383,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/bookings") ? "active" : ""
               }`}
-            onClick={() => navigate("/bookings")}
+            onClick={() => navigateAndClose("/bookings")}
           >
             <span className="menu-icon"><FaCalendarCheck /></span>
             <span>Bookings</span>
@@ -330,7 +394,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/country") ? "active" : ""
               }`}
-            onClick={() => navigate("/country")}
+            onClick={() => navigateAndClose("/country")}
           >
             <span className="menu-icon"><FaGlobeAsia /></span>
             <span>Country</span>
@@ -363,7 +427,7 @@ const Sidebar = () => {
                   <button
                     className={`submenu-item ${location.pathname === "/work-permits" ? "active" : ""
                       }`}
-                    onClick={() => navigate("/work-permits")}
+                    onClick={() => navigateAndClose("/work-permits")}
                   >
                     All Work Permits
                   </button>
@@ -372,7 +436,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/work-permits/highlights") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/work-permits/highlights")}
+                  onClick={() => navigateAndClose("/work-permits/highlights")}
                 >
                   WorkPermit Highlights
                 </button>
@@ -380,7 +444,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/work-permits/feetiers") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/work-permits/feetiers")}
+                  onClick={() => navigateAndClose("/work-permits/feetiers")}
                 >
                   Fee Tiers
                 </button>
@@ -388,7 +452,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/work-permits/documents") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/work-permits/documents")}
+                  onClick={() => navigateAndClose("/work-permits/documents")}
                 >
                   Documents Requirement
                 </button>
@@ -396,7 +460,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/work-permits/informations") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/work-permits/informations")}
+                  onClick={() => navigateAndClose("/work-permits/informations")}
                 >
                   WorkPermit Information
                 </button>
@@ -404,7 +468,7 @@ const Sidebar = () => {
                 {/* <button
                 className={`submenu-item ${isActive("/work-permits/pricing") ? "active" : ""
                   }`}
-                onClick={() => navigate("/work-permits/status-history")}
+                onClick={() => navigateAndClose("/work-permits/status-history")}
               >
                 Status History
               </button> */}
@@ -438,7 +502,7 @@ const Sidebar = () => {
                   <button
                     className={`submenu-item ${location.pathname === "/visa-applications" ? "active" : ""
                       }`}
-                    onClick={() => navigate("/visa-applications")}
+                    onClick={() => navigateAndClose("/visa-applications")}
                   >
                     All Visa Appliaction
                   </button>
@@ -447,7 +511,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/visa/category") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/visa/category")}
+                  onClick={() => navigateAndClose("/visa/category")}
                 >
                   Visa Category
                 </button>
@@ -455,7 +519,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/visa/pricing-tiers") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/visa/pricing-tiers")}
+                  onClick={() => navigateAndClose("/visa/pricing-tiers")}
                 >
                   Fee Tiers
                 </button>
@@ -463,7 +527,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/visa/documents") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/visa/documents")}
+                  onClick={() => navigateAndClose("/visa/documents")}
                 >
                   Documents Requirement
                 </button>
@@ -471,7 +535,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/visa/informations") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/visa/informations")}
+                  onClick={() => navigateAndClose("/visa/informations")}
                 >
                   Visa Information
                 </button>
@@ -479,7 +543,7 @@ const Sidebar = () => {
                 {/* <button
                 className={`submenu-item ${isActive("/work-permits/pricing") ? "active" : ""
                   }`}
-                onClick={() => navigate("/work-permits/status-history")}
+                onClick={() => navigateAndClose("/work-permits/status-history")}
               >
                 Status History
               </button> */}
@@ -513,7 +577,7 @@ const Sidebar = () => {
                   <button
                     className={`submenu-item ${location.pathname === "/insurance-applications" ? "active" : ""
                       }`}
-                    onClick={() => navigate("/insurance-applications")}
+                    onClick={() => navigateAndClose("/insurance-applications")}
                   >
                     All Insurance Appliaction
                   </button>
@@ -522,7 +586,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/insurance/plan") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/insurance/plan")}
+                  onClick={() => navigateAndClose("/insurance/plan")}
                 >
                   Insurance Plan
                 </button>
@@ -530,7 +594,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/insurance/pricing-tiers") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/insurance/pricing-tiers")}
+                  onClick={() => navigateAndClose("/insurance/pricing-tiers")}
                 >
                   Fee Tiers
                 </button>
@@ -538,7 +602,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/insurance/documents") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/insurance/documents")}
+                  onClick={() => navigateAndClose("/insurance/documents")}
                 >
                   Documents Requirement
                 </button>
@@ -546,7 +610,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/insurance/informations") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/insurance/informations")}
+                  onClick={() => navigateAndClose("/insurance/informations")}
                 >
                   Insurance Information
                 </button>
@@ -554,7 +618,7 @@ const Sidebar = () => {
                 <button
                   className={`submenu-item ${isActive("/insurance/dynamic-fields") ? "active" : ""
                     }`}
-                  onClick={() => navigate("/insurance/dynamic-fields")}
+                  onClick={() => navigateAndClose("/insurance/dynamic-fields")}
                 >
                   Dynamic Field
                 </button>
@@ -583,7 +647,7 @@ const Sidebar = () => {
                 {canViewBooking && (
                   <button
                     className={`submenu-item ${location.pathname === "/hotel-bookings" ? "active" : ""}`}
-                    onClick={() => navigate("/hotel-bookings")}
+                    onClick={() => navigateAndClose("/hotel-bookings")}
                   >
                     All Hotel Bookings
                   </button>
@@ -591,42 +655,42 @@ const Sidebar = () => {
 
                 <button
                   className={`submenu-item ${location.pathname === "/hotels" ? "active" : ""}`}
-                  onClick={() => navigate("/hotels")}
+                  onClick={() => navigateAndClose("/hotels")}
                 >
                   Hotels
                 </button>
 
                 <button
                   className={`submenu-item ${isActive("/hotel/pricing-tiers") ? "active" : ""}`}
-                  onClick={() => navigate("/hotel/pricing-tiers")}
+                  onClick={() => navigateAndClose("/hotel/pricing-tiers")}
                 >
                   Pricing Tiers
                 </button>
 
                 <button
                   className={`submenu-item ${isActive("/hotel/informations") ? "active" : ""}`}
-                  onClick={() => navigate("/hotel/informations")}
+                  onClick={() => navigateAndClose("/hotel/informations")}
                 >
                   Hotel Information
                 </button>
 
                 <button
                   className={`submenu-item ${isActive("/hotel/policies") ? "active" : ""}`}
-                  onClick={() => navigate("/hotel/policies")}
+                  onClick={() => navigateAndClose("/hotel/policies")}
                 >
                   Policies
                 </button>
 
                 <button
                   className={`submenu-item ${isActive("/hotel/testimonials") ? "active" : ""}`}
-                  onClick={() => navigate("/hotel/testimonials")}
+                  onClick={() => navigateAndClose("/hotel/testimonials")}
                 >
                   Testimonials
                 </button>
 
                 <button
                   className={`submenu-item ${isActive("/hotel/faqs") ? "active" : ""}`}
-                  onClick={() => navigate("/hotel/faqs")}
+                  onClick={() => navigateAndClose("/hotel/faqs")}
                 >
                   FAQs
                 </button>
@@ -639,7 +703,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/documents") ? "active" : ""
               }`}
-            onClick={() => navigate("/documents")}
+            onClick={() => navigateAndClose("/documents")}
           >
             <span className="menu-icon"><FaFileAlt /></span>
             <span>Documents</span>
@@ -651,7 +715,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/travel-guide") ? "active" : ""
               }`}
-            onClick={() => navigate("/travel-guide")}
+            onClick={() => navigateAndClose("/travel-guide")}
           >
             <span className="menu-icon"><FaBookOpen /></span>
             <span>Travel Guide</span>
@@ -663,7 +727,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/page-manager") ? "active" : ""
               }`}
-            onClick={() => navigate("/page-manager")}
+            onClick={() => navigateAndClose("/page-manager")}
           >
             <span className="menu-icon"><FaImages /></span>
             <span>Page Manager</span>
@@ -674,7 +738,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/gallery-manager") ? "active" : ""
               }`}
-            onClick={() => navigate("/gallery-manager")}
+            onClick={() => navigateAndClose("/gallery-manager")}
           >
             <span className="menu-icon"><FaImages /></span>
             <span>Gallery Manager</span>
@@ -685,7 +749,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/blog-manager") ? "active" : ""
               }`}
-            onClick={() => navigate("/blog-manager")}
+            onClick={() => navigateAndClose("/blog-manager")}
           >
             <span className="menu-icon"><FaImages /></span>
             <span>Blog Manager</span>
@@ -696,7 +760,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/page-testimonial-manager") ? "active" : ""
               }`}
-            onClick={() => navigate("/page-testimonial-manager")}
+            onClick={() => navigateAndClose("/page-testimonial-manager")}
           >
             <span className="menu-icon"><FaImages /></span>
             <span>Page Testimonial Manager</span>
@@ -707,7 +771,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/users") ? "active" : ""
               }`}
-            onClick={() => navigate("/users")}
+            onClick={() => navigateAndClose("/users")}
           >
             <span className="menu-icon"><FaUsers /></span>
             <span>Users</span>
@@ -718,7 +782,7 @@ const Sidebar = () => {
           <button
             className={`menu-item ${isActive("/roles") ? "active" : ""
               }`}
-            onClick={() => navigate("/roles")}
+            onClick={() => navigateAndClose("/roles")}
           >
             <span className="menu-icon"><FaUserShield /></span>
             <span>Roles</span>
@@ -729,7 +793,7 @@ const Sidebar = () => {
         {/* {isAdmin && (
         <button
             className={`menu-item ${isActive("/permissions") ? "active" : ""}`}
-            onClick={() => navigate("/permissions")}
+            onClick={() => navigateAndClose("/permissions")}
           >
             <span className="menu-icon">
               <FaShieldAlt />
@@ -742,18 +806,17 @@ const Sidebar = () => {
       </nav>
 
       <div className="sidebar-bottom">
-        {isAdmin && (
-          <button
-            className={`menu-item ${isActive("/settings") ? "active" : ""
-              }`}
-            onClick={() => navigate("/settings")}
-          >
-            <span className="menu-icon"><FaCog /></span>
-            <span>Settings</span>
-          </button>
-        )}
+        <button
+          type="button"
+          className="menu-item sidebar-logout-btn"
+          onClick={handleLogout}
+        >
+          <span className="menu-icon"><FaSignOutAlt /></span>
+          <span>Logout</span>
+        </button>
       </div>
     </aside>
+    </>
   );
 };
 
