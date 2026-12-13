@@ -19,6 +19,31 @@
     0 1px 5px rgba(53, 18, 85, 0.04);
 }
 
+.navbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.navbar-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #e6dff0;
+  background: #faf8fc;
+  color: #351255;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.navbar-menu-btn:hover {
+  background: #f1eaf8;
+}
+
 .navbar-title h3 {
   margin: 0;
 
@@ -26,6 +51,25 @@
 
   font-size: 18px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navbar-brand-logo {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.navbar-brand-logo img {
+  height: 74px;
+  width: auto;
+  max-width: 280px;
+  object-fit: contain;
+  display: block;
+  transform: scale(1.15);
+  transform-origin: right center;
 }
 
 /* PROFILE */
@@ -201,13 +245,24 @@
 
 /* MOBILE */
 
-@media (max-width: 768px) {
+@media (max-width: 900px) {
+  .navbar-menu-btn {
+    display: inline-flex;
+  }
+
   .dashboard-navbar {
-    padding: 0 20px;
+    height: 70px;
+    padding: 0 18px;
   }
 
   .navbar-title h3 {
     font-size: 16px;
+  }
+
+  .navbar-brand-logo img {
+    height: 50px;
+    max-width: 170px;
+    transform: scale(1.08);
   }
 
   .profile-dropdown {
@@ -217,11 +272,27 @@
 
 @media (max-width: 480px) {
   .dashboard-navbar {
-    padding: 0 15px;
+    height: 64px;
+    padding: 0 12px;
+  }
+
+  .navbar-left {
+    gap: 8px;
+  }
+
+  .navbar-menu-btn {
+    width: 36px;
+    height: 36px;
   }
 
   .navbar-title h3 {
     font-size: 14px;
+  }
+
+  .navbar-brand-logo img {
+    height: 42px;
+    max-width: 130px;
+    transform: scale(1.05);
   }
 
   .profile-image,

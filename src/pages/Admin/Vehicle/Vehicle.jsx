@@ -8,7 +8,8 @@ import {
     deleteVehicle,
 } from "../../../api/BackendApi";
 import Navbar from "../../../components/Navbar/Navbar";
-import Sidebar from "../../../components/SideBar/SideBar";
+import Sidebar from "../../../components/Sidebar/Sidebar";
+import Pagination from "../../../components/Pagination/Pagination";
 import "./Vehicle.css";
 
 const Vehicle = () => {
@@ -17,19 +18,23 @@ const Vehicle = () => {
     const [vehicles, setVehicles] = useState([]);
     const [loading, setLoading] = useState(true);
     const [statusLoadingId, setStatusLoadingId] = useState(null);
+    const [page, setPage] = useState(1);
+    const [totalPages, setTotalPages] = useState(1);
 
     useEffect(() => {
         fetchVehicles();
-    }, []);
+    }, [page]);
 
+    // FETCH VEHICLES
     const fetchVehicles = async () => {
         try {
             setLoading(true);
 
-            const response = await getAllVehiclesCms();
+            const response = await getAllVehiclesCms(page);
 
             if (response.data?.status) {
-                setVehicles(response.data.data || []);
+                setVehicles(response.data.data.data || []);
+                setTotalPages(response.data.data.last_page || 1);
             }
         } catch (error) {
             console.error("Vehicle fetch error:", error);
@@ -47,11 +52,82 @@ const Vehicle = () => {
         }
     };
 
+    // GET VEHICLE IMAGE
+    const getVehicleImage = (vehicle) => {
+        if (
+            Array.isArray(vehicle.images) &&
+            vehicle.images.length > 0
+        ) {
+            return (
+                vehicle.images[0]?.image ||
+                vehicle.images[0]?.image_url ||
+                null
+            );
+        }
+
+        return null;
+    };
+
+    // GET ACTIVE AND INACTIVE LINKS
+    const getVehicleLinks = (vehicle) => {
+        if (!Array.isArray(vehicle.rental_route_vehicles)) {
+            return [];
+        }
+
+        return vehicle.rental_route_vehicles.filter(
+            (link) => link.status === "ACTIVE"
+        );
+    };
+
+    // GET ROUTES
+    const getVehicleRoutes = (vehicle) => {
+        return getVehicleLinks(vehicle)
+            .filter((link) => link.route)
+            .map((link) => link.route);
+    };
+
+    // GET RENTALS
+    const getVehicleRentals = (vehicle) => {
+        return getVehicleLinks(vehicle)
+            .filter((link) => link.rental)
+            .map((link) => link.rental);
+    };
+
+    // GET REMAINING SEATS
+    // remaining = total seats of the vehicle - seats where is_booked is true
+    // Returns null when the vehicle has no total seats.
+    const getSeatSummary = (vehicle) => {
+        const total = Number(vehicle.capacity);
+
+        if (!Number.isFinite(total) || total <= 0) {
+            return null;
+        }
+
+        const links = Array.isArray(vehicle.rental_route_vehicles)
+            ? vehicle.rental_route_vehicles
+            : [];
+
+        const booked = links.reduce((sum, link) => {
+            if (!Array.isArray(link.seats)) {
+                return sum;
+            }
+
+            return (
+                sum +
+                link.seats.filter((seat) => seat.is_booked === true).length
+            );
+        }, 0);
+
+        return {
+            total,
+            remaining: Math.max(total - booked, 0),
+        };
+    };
+
+    // STATUS CHANGE
     const handleStatusChange = async (vehicle) => {
         const newStatus =
-            vehicle.status === "ACTIVE"
-                ? "INACTIVE"
-                : "ACTIVE";
+            vehicle.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
 
         const result = await Swal.fire({
             icon: "question",
@@ -69,8 +145,7 @@ const Vehicle = () => {
         try {
             setStatusLoadingId(vehicle.id);
 
-            const response =
-                await changeVehicleStatus(vehicle.id);
+            const response = await changeVehicleStatus(vehicle.id);
 
             if (response.data?.status) {
                 await Swal.fire({
@@ -84,13 +159,10 @@ const Vehicle = () => {
                     showConfirmButton: false,
                 });
 
-                fetchVehicles();
+                await fetchVehicles();
             }
         } catch (error) {
-            console.error(
-                "Vehicle status error:",
-                error
-            );
+            console.error("Vehicle status error:", error);
 
             Swal.fire({
                 icon: "error",
@@ -105,6 +177,7 @@ const Vehicle = () => {
         }
     };
 
+    // DELETE VEHICLE
     const handleDelete = async (vehicle) => {
         const result = await Swal.fire({
             icon: "warning",
@@ -120,8 +193,7 @@ const Vehicle = () => {
         if (!result.isConfirmed) return;
 
         try {
-            const response =
-                await deleteVehicle(vehicle.id);
+            const response = await deleteVehicle(vehicle.id);
 
             if (response.data?.status) {
                 await Swal.fire({
@@ -133,13 +205,14 @@ const Vehicle = () => {
                     confirmButtonColor: "#351255",
                 });
 
-                fetchVehicles();
+                if (vehicles.length === 1 && page > 1) {
+                    setPage((previousPage) => previousPage - 1);
+                } else {
+                    await fetchVehicles();
+                }
             }
         } catch (error) {
-            console.error(
-                "Vehicle delete error:",
-                error
-            );
+            console.error("Vehicle delete error:", error);
 
             Swal.fire({
                 icon: "error",
@@ -162,12 +235,13 @@ const Vehicle = () => {
                 <main className="dashboard-content">
                     <div className="vehicle-page">
 
+                        {/* HEADER */}
                         <div className="vehicle-header">
                             <div>
                                 <h1>Vehicles</h1>
                                 <p>
-                                    Manage vehicles available for
-                                    travel packages.
+                                    Manage vehicles available for travel
+                                    packages.
                                 </p>
                             </div>
 
@@ -181,8 +255,8 @@ const Vehicle = () => {
                             </button>
                         </div>
 
+                        {/* VEHICLE TABLE */}
                         <div className="vehicle-card">
-
                             {loading ? (
                                 <div className="vehicle-loading">
                                     <div className="vehicle-loader"></div>
@@ -192,184 +266,244 @@ const Vehicle = () => {
                                 <div className="vehicle-empty">
                                     <h3>No Vehicles Found</h3>
                                     <p>
-                                        Create your first vehicle
-                                        to get started.
+                                        Create your first vehicle to get
+                                        started.
                                     </p>
                                 </div>
                             ) : (
-                                <div className="vehicle-table-wrapper">
-                                    <table className="vehicle-table">
-                                        <thead>
-                                            <tr>
-                                                <th>S.N.</th>
-                                                <th>Vehicle</th>
-                                                <th>Route</th>
-                                                <th>Capacity</th>
-                                                <th>Duration</th>
-                                                <th>Price</th>
-                                                <th>Status</th>
-                                                <th className="action-column">
-                                                    Actions
-                                                </th>
-                                            </tr>
-                                        </thead>
+                                <>
+                                    <div className="vehicle-table-wrapper">
+                                        <table className="vehicle-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>S.N.</th>
+                                                    <th>Vehicle</th>
+                                                    <th>Routes</th>
+                                                    <th>Rentals</th>
+                                                    <th>Capacity</th>
+                                                    <th>Status</th>
+                                                    <th className="action-column">
+                                                        Actions
+                                                    </th>
+                                                </tr>
+                                            </thead>
 
-                                        <tbody>
-                                            {vehicles.map(
-                                                (vehicle, index) => (
-                                                    <tr key={vehicle.id}>
+                                            <tbody>
+                                                {vehicles.map((vehicle, index) => {
+                                                    const vehicleImage =
+                                                        getVehicleImage(vehicle);
 
-                                                        <td>
-                                                            {index + 1}
-                                                        </td>
+                                                    const seatSummary =
+                                                        getSeatSummary(vehicle);
 
-                                                        <td>
-                                                            <div className="vehicle-info">
-                                                                <div className="vehicle-image">
-                                                                    {vehicle.image ? (
-                                                                        <img
-                                                                            src={
-                                                                                vehicle.image
-                                                                            }
-                                                                            alt={
-                                                                                vehicle.name
-                                                                            }
-                                                                        />
-                                                                    ) : (
-                                                                        <div className="vehicle-image-placeholder">
-                                                                            {vehicle.name
-                                                                                ?.charAt(
-                                                                                    0
-                                                                                )
-                                                                                .toUpperCase()}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
+                                                    const routes =
+                                                        getVehicleRoutes(vehicle);
 
-                                                                <div className="vehicle-details">
-                                                                    <span className="vehicle-name">
-                                                                        {
-                                                                            vehicle.name
-                                                                        }
-                                                                    </span>
+                                                    const rentals =
+                                                        getVehicleRentals(vehicle);
 
-                                                                    {vehicle.description && (
-                                                                        <span className="vehicle-description">
-                                                                            {
-                                                                                vehicle.description
-                                                                            }
+                                                    return (
+                                                        <tr key={vehicle.id}>
+
+                                                            {/* SERIAL NUMBER */}
+                                                            <td>
+                                                                {(page - 1) * 10 +
+                                                                    index +
+                                                                    1}
+                                                            </td>
+
+                                                            {/* VEHICLE */}
+                                                            <td>
+                                                                <div className="vehicle-info">
+                                                                    <div className="vehicle-image">
+                                                                        {vehicleImage ? (
+                                                                            <img
+                                                                                src={vehicleImage}
+                                                                                alt={vehicle.name}
+                                                                            />
+                                                                        ) : (
+                                                                            <div className="vehicle-image-placeholder">
+                                                                                {vehicle.name
+                                                                                    ?.charAt(0)
+                                                                                    .toUpperCase()}
+                                                                            </div>
+                                                                        )}
+                                                                    </div>
+
+                                                                    <div className="vehicle-details">
+                                                                        <span className="vehicle-name">
+                                                                            {vehicle.name}
                                                                         </span>
+
+                                                                        {vehicle.vehicle_type && (
+                                                                            <span className="vehicle-description">
+                                                                                {vehicle.vehicle_type}
+                                                                            </span>
+                                                                        )}
+
+                                                                        {vehicle.description && (
+                                                                            <span className="vehicle-description">
+                                                                                {vehicle.description}
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+
+                                                            {/* ROUTES */}
+                                                            <td>
+                                                                <div className="vehicle-routes-list">
+                                                                    {routes.length > 0 ? (
+                                                                        routes.map((route, routeIndex) => (
+                                                                            <div
+                                                                                className="vehicle-route"
+                                                                                key={route.id ?? routeIndex}
+                                                                            >
+                                                                                <div>
+                                                                                    <span>
+                                                                                        {route.from_location}
+                                                                                    </span>
+
+                                                                                    <span className="route-arrow">
+                                                                                        {" "}→{" "}
+                                                                                    </span>
+
+                                                                                    <span>
+                                                                                        {route.to_location}
+                                                                                    </span>
+                                                                                </div>
+
+                                                                                <span className="vehicle-route-meta">
+                                                                                    {route.start_time || "--:--"}
+                                                                                    {" - "}
+                                                                                    {route.end_time || "--:--"}
+                                                                                </span>
+
+                                                                                <span className="vehicle-price">
+                                                                                    {route.seat_price !== null &&
+                                                                                    route.seat_price !== undefined
+                                                                                        ? `Rs. ${route.seat_price}`
+                                                                                        : "-"}
+                                                                                </span>
+                                                                            </div>
+                                                                        ))
+                                                                    ) : (
+                                                                        "-"
                                                                     )}
                                                                 </div>
-                                                            </div>
-                                                        </td>
+                                                            </td>
 
-                                                        <td>
-                                                            <div className="vehicle-route">
-                                                                <span>
-                                                                    {
-                                                                        vehicle.from_location
-                                                                    }
+                                                            {/* RENTALS */}
+                                                            <td>
+                                                                <div className="vehicle-routes-list">
+                                                                    {rentals.length > 0 ? (
+                                                                        rentals.map((rental, rentalIndex) => (
+                                                                            <div
+                                                                                className="vehicle-route"
+                                                                                key={rental.id ?? rentalIndex}
+                                                                            >
+                                                                                <div>
+                                                                                    <span>
+                                                                                        {rental.from_location}
+                                                                                    </span>
+
+                                                                                    <span className="route-arrow">
+                                                                                        {" "}→{" "}
+                                                                                    </span>
+
+                                                                                    <span>
+                                                                                        {rental.to_location}
+                                                                                    </span>
+                                                                                </div>
+
+                                                                                <span className="vehicle-route-meta">
+                                                                                    {rental.rental_type?.replaceAll("_", " ")}
+                                                                                </span>
+
+                                                                                <span className="vehicle-price">
+                                                                                    {rental.price !== null &&
+                                                                                    rental.price !== undefined
+                                                                                        ? `Rs. ${rental.price}`
+                                                                                        : "-"}
+                                                                                </span>
+                                                                            </div>
+                                                                        ))
+                                                                    ) : (
+                                                                        "-"
+                                                                    )}
+                                                                </div>
+                                                            </td>
+
+                                                            {/* CAPACITY (remaining seats / total seats) */}
+                                                            <td>
+                                                                <span className="vehicle-capacity">
+                                                                    {seatSummary
+                                                                        ? `${seatSummary.remaining} / ${seatSummary.total} seats left`
+                                                                        : "-"}
                                                                 </span>
+                                                            </td>
 
-                                                                <span className="route-arrow">
-                                                                    →
-                                                                </span>
-
-                                                                <span>
-                                                                    {
-                                                                        vehicle.to_location
-                                                                    }
-                                                                </span>
-                                                            </div>
-                                                        </td>
-
-                                                        <td>
-                                                            <span className="vehicle-capacity">
-                                                                {
-                                                                    vehicle.capacity
-                                                                }{" "}
-                                                                people
-                                                            </span>
-                                                        </td>
-
-                                                        <td>
-                                                            {vehicle.duration ||
-                                                                "-"}
-                                                        </td>
-
-                                                        <td>
-                                                            <span className="vehicle-price">
-                                                                Rs.{" "}
-                                                                {
-                                                                    vehicle.price
-                                                                }
-                                                            </span>
-                                                        </td>
-
-                                                        <td>
-                                                            <button
-                                                                className={`vehicle-status ${
-                                                                    vehicle.status ===
-                                                                    "ACTIVE"
-                                                                        ? "vehicle-status-active"
-                                                                        : "vehicle-status-inactive"
-                                                                }`}
-                                                                onClick={() =>
-                                                                    handleStatusChange(
-                                                                        vehicle
-                                                                    )
-                                                                }
-                                                                disabled={
-                                                                    statusLoadingId ===
-                                                                    vehicle.id
-                                                                }
-                                                            >
-                                                                {statusLoadingId ===
-                                                                vehicle.id
-                                                                    ? "Updating..."
-                                                                    : vehicle.status}
-                                                            </button>
-                                                        </td>
-
-                                                        <td className="action-column">
-                                                            <div className="action-buttons">
-
+                                                            {/* STATUS */}
+                                                            <td>
                                                                 <button
-                                                                    className="edit-button"
+                                                                    className={`vehicle-status ${
+                                                                        vehicle.status === "ACTIVE"
+                                                                            ? "vehicle-status-active"
+                                                                            : "vehicle-status-inactive"
+                                                                    }`}
                                                                     onClick={() =>
-                                                                        navigate(
-                                                                            `/vehicles/edit/${vehicle.id}`
-                                                                        )
+                                                                        handleStatusChange(vehicle)
+                                                                    }
+                                                                    disabled={
+                                                                        statusLoadingId === vehicle.id
                                                                     }
                                                                 >
-                                                                    <FaPen />
-                                                                    Edit
+                                                                    {statusLoadingId === vehicle.id
+                                                                        ? "Updating..."
+                                                                        : vehicle.status}
                                                                 </button>
+                                                            </td>
 
-                                                                <button
-                                                                    className="delete-button"
-                                                                    onClick={() =>
-                                                                        handleDelete(
-                                                                            vehicle
-                                                                        )
-                                                                    }
-                                                                >
-                                                                    <FaTrash />
-                                                                    Delete
-                                                                </button>
+                                                            {/* ACTIONS */}
+                                                            <td className="action-column">
+                                                                <div className="action-buttons">
+                                                                    <button
+                                                                        className="edit-button"
+                                                                        onClick={() =>
+                                                                            navigate(
+                                                                                `/vehicles/edit/${vehicle.id}`
+                                                                            )
+                                                                        }
+                                                                    >
+                                                                        <FaPen />
+                                                                        Edit
+                                                                    </button>
 
-                                                            </div>
-                                                        </td>
+                                                                    <button
+                                                                        className="delete-button"
+                                                                        onClick={() =>
+                                                                            handleDelete(vehicle)
+                                                                        }
+                                                                    >
+                                                                        <FaTrash />
+                                                                        Delete
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
 
-                                                    </tr>
-                                                )
-                                            )}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                    <Pagination
+                                        page={page}
+                                        totalPages={totalPages}
+                                        onPageChange={setPage}
+                                    />
+                                </>
                             )}
-
                         </div>
                     </div>
                 </main>

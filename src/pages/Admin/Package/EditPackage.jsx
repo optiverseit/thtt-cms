@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Swal from "sweetalert2";
 import {
-    getAllPackagesCms,
+    getPackageById,
     updatePackage,
     getAllCategoriesCms,
     getAllVehiclesCms,
     getAllHelisCms,
 } from "../../../api/BackendApi";
 import Navbar from "../../../components/Navbar/Navbar";
-import Sidebar from "../../../components/SideBar/SideBar";
+import Sidebar from "../../../components/Sidebar/Sidebar";
 import "./EditPackage.css";
 
 const EditPackage = () => {
@@ -34,6 +34,7 @@ const EditPackage = () => {
         slug: "",
         duration: "",
         price: "",
+        package_type: "",
         category_id: "",
         is_featured: false,
         difficulty: "",
@@ -59,45 +60,50 @@ const EditPackage = () => {
                 vehicleResponse,
                 heliResponse,
             ] = await Promise.all([
-                getAllPackagesCms(),
+                getPackageById(id),
                 getAllCategoriesCms(),
                 getAllVehiclesCms(),
                 getAllHelisCms(),
             ]);
 
+            // Categories
             if (categoryResponse.data?.status) {
+                const categoryList =
+                    categoryResponse.data?.data?.data || [];
+
                 setCategories(
-                    (categoryResponse.data.data || []).filter(
-                        (category) =>
-                            category.status === "ACTIVE"
+                    categoryList.filter(
+                        (category) => category.status === "ACTIVE"
                     )
                 );
             }
 
+            // Vehicles
             if (vehicleResponse.data?.status) {
+                const vehicleList =
+                    vehicleResponse.data?.data?.data || [];
+
                 setVehicles(
-                    (vehicleResponse.data.data || []).filter(
-                        (vehicle) =>
-                            vehicle.status === "ACTIVE"
+                    vehicleList.filter(
+                        (vehicle) => vehicle.status === "ACTIVE"
                     )
                 );
             }
 
+            // Helicopters
             if (heliResponse.data?.status) {
+                const heliList =
+                    heliResponse.data?.data?.data || [];
+
                 setHelis(
-                    (heliResponse.data.data || []).filter(
-                        (heli) =>
-                            heli.status === "ACTIVE"
+                    heliList.filter(
+                        (heli) => heli.status === "ACTIVE"
                     )
                 );
             }
 
-            const packageList =
-                packageResponse.data?.data || [];
-
-            const packageItem = packageList.find(
-                (item) => String(item.id) === String(id)
-            );
+            // Single package response
+            const packageItem = packageResponse.data?.data;
 
             if (!packageItem) {
                 await Swal.fire({
@@ -116,30 +122,25 @@ const EditPackage = () => {
                 slug: packageItem.slug || "",
                 duration: packageItem.duration || "",
                 price: packageItem.price || "",
-                category_id:
-                    packageItem.category_id || "",
+                package_type: packageItem.package_type || "",
+                category_id: packageItem.category_id || "",
                 is_featured:
                     packageItem.is_featured === true ||
                     packageItem.is_featured === 1 ||
                     packageItem.is_featured === "1",
-                difficulty:
-                    packageItem.difficulty || "",
+                difficulty: packageItem.difficulty || "",
                 adventure_category:
                     packageItem.adventure_category || "",
-                intensity:
-                    packageItem.intensity || "",
-                min_people:
-                    packageItem.min_people || 1,
-                max_people:
-                    packageItem.max_people || "",
-                description:
-                    packageItem.description || "",
-                location:
-                    packageItem.location || "",
+                intensity: packageItem.intensity || "",
+                min_people: packageItem.min_people || 1,
+                max_people: packageItem.max_people || "",
+                description: packageItem.description || "",
+                location: packageItem.location || "",
             });
 
             setImagePreview(packageItem.image || null);
 
+            // Existing vehicles linked with package
             const existingVehicles =
                 packageItem.package_vehicles ||
                 packageItem.packageVehicles ||
@@ -159,6 +160,7 @@ const EditPackage = () => {
                 }))
             );
 
+            // Existing helicopters linked with package
             const existingHelis =
                 packageItem.package_helis ||
                 packageItem.packageHelis ||
@@ -177,11 +179,9 @@ const EditPackage = () => {
                         item.additional_price || 0,
                 }))
             );
+
         } catch (error) {
-            console.error(
-                "Package load error:",
-                error
-            );
+            console.error("Package load error:", error);
 
             await Swal.fire({
                 icon: "error",
@@ -316,15 +316,15 @@ const EditPackage = () => {
         setSelectedVehicles((prev) =>
             prev.map((item) =>
                 Number(item.vehicle_id) ===
-                Number(vehicleId)
+                    Number(vehicleId)
                     ? {
-                          ...item,
-                          included,
-                          additional_price:
-                              included
-                                  ? 0
-                                  : item.additional_price,
-                      }
+                        ...item,
+                        included,
+                        additional_price:
+                            included
+                                ? 0
+                                : item.additional_price,
+                    }
                     : item
             )
         );
@@ -337,11 +337,11 @@ const EditPackage = () => {
         setSelectedVehicles((prev) =>
             prev.map((item) =>
                 Number(item.vehicle_id) ===
-                Number(vehicleId)
+                    Number(vehicleId)
                     ? {
-                          ...item,
-                          additional_price: price,
-                      }
+                        ...item,
+                        additional_price: price,
+                    }
                     : item
             )
         );
@@ -381,15 +381,15 @@ const EditPackage = () => {
         setSelectedHelis((prev) =>
             prev.map((item) =>
                 Number(item.heli_id) ===
-                Number(heliId)
+                    Number(heliId)
                     ? {
-                          ...item,
-                          included,
-                          additional_price:
-                              included
-                                  ? 0
-                                  : item.additional_price,
-                      }
+                        ...item,
+                        included,
+                        additional_price:
+                            included
+                                ? 0
+                                : item.additional_price,
+                    }
                     : item
             )
         );
@@ -402,11 +402,11 @@ const EditPackage = () => {
         setSelectedHelis((prev) =>
             prev.map((item) =>
                 Number(item.heli_id) ===
-                Number(heliId)
+                    Number(heliId)
                     ? {
-                          ...item,
-                          additional_price: price,
-                      }
+                        ...item,
+                        additional_price: price,
+                    }
                     : item
             )
         );
@@ -420,6 +420,7 @@ const EditPackage = () => {
             !formData.slug.trim() ||
             !formData.duration.trim() ||
             !formData.price ||
+            !formData.package_type ||
             !formData.category_id ||
             !formData.min_people
         ) {
@@ -436,7 +437,7 @@ const EditPackage = () => {
         if (
             formData.max_people &&
             Number(formData.max_people) <
-                Number(formData.min_people)
+            Number(formData.min_people)
         ) {
             Swal.fire({
                 icon: "warning",
@@ -469,6 +470,8 @@ const EditPackage = () => {
             "price",
             formData.price
         );
+
+        data.append("package_type", formData.package_type)
 
         data.append(
             "category_id",
@@ -553,7 +556,7 @@ const EditPackage = () => {
                     vehicle.included
                         ? "0"
                         : vehicle.additional_price ||
-                              "0"
+                        "0"
                 );
             }
         );
@@ -577,7 +580,7 @@ const EditPackage = () => {
                     heli.included
                         ? "0"
                         : heli.additional_price ||
-                              "0"
+                        "0"
                 );
             }
         );
@@ -864,6 +867,69 @@ const EditPackage = () => {
                                             />
                                         </div>
 
+                                        <div className="edit-package-group">
+                                            <label>
+                                                Package Type
+                                                <span className="required">*</span>
+                                            </label>
+
+                                            <select
+                                                name="package_type"
+                                                value={formData.package_type}
+                                                onChange={handleChange}
+                                                disabled={saving}
+                                            >
+                                                <option value="">Select package type</option>
+                                                <option value="DOMESTIC">Domestic</option>
+                                                <option value="INTERNATIONAL">International</option>
+                                            </select>
+                                        </div>
+
+                                        <div className="edit-package-group">
+                                            <label>
+                                                Minimum People
+                                                <span className="required">
+                                                    *
+                                                </span>
+                                            </label>
+
+                                            <input
+                                                type="number"
+                                                name="min_people"
+                                                min="1"
+                                                value={
+                                                    formData.min_people
+                                                }
+                                                onChange={
+                                                    handleChange
+                                                }
+                                                disabled={
+                                                    saving
+                                                }
+                                            />
+                                        </div>
+
+                                        <div className="edit-package-group">
+                                            <label>
+                                                Maximum People
+                                            </label>
+
+                                            <input
+                                                type="number"
+                                                name="max_people"
+                                                min="1"
+                                                value={
+                                                    formData.max_people
+                                                }
+                                                onChange={
+                                                    handleChange
+                                                }
+                                                disabled={
+                                                    saving
+                                                }
+                                            />
+                                        </div>
+
                                     </div>
                                 </div>
                             </div>
@@ -981,50 +1047,7 @@ const EditPackage = () => {
                                             />
                                         </div>
 
-                                        <div className="edit-package-group">
-                                            <label>
-                                                Minimum People
-                                                <span className="required">
-                                                    *
-                                                </span>
-                                            </label>
 
-                                            <input
-                                                type="number"
-                                                name="min_people"
-                                                min="1"
-                                                value={
-                                                    formData.min_people
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
-                                            />
-                                        </div>
-
-                                        <div className="edit-package-group">
-                                            <label>
-                                                Maximum People
-                                            </label>
-
-                                            <input
-                                                type="number"
-                                                name="max_people"
-                                                min="1"
-                                                value={
-                                                    formData.max_people
-                                                }
-                                                onChange={
-                                                    handleChange
-                                                }
-                                                disabled={
-                                                    saving
-                                                }
-                                            />
-                                        </div>
 
                                         <div className="edit-package-featured">
                                             <div>
@@ -1139,7 +1162,7 @@ const EditPackage = () => {
                                 <div className="edit-package-card-body">
 
                                     {vehicles.length ===
-                                    0 ? (
+                                        0 ? (
                                         <p className="edit-package-empty">
                                             No active vehicles
                                             available.
@@ -1167,11 +1190,10 @@ const EditPackage = () => {
                                                             key={
                                                                 vehicle.id
                                                             }
-                                                            className={`edit-package-option ${
-                                                                selected
-                                                                    ? "edit-package-option-selected"
-                                                                    : ""
-                                                            }`}
+                                                            className={`edit-package-option ${selected
+                                                                ? "edit-package-option-selected"
+                                                                : ""
+                                                                }`}
                                                         >
                                                             <div className="edit-package-option-main">
 
@@ -1327,11 +1349,10 @@ const EditPackage = () => {
                                                             key={
                                                                 heli.id
                                                             }
-                                                            className={`edit-package-option ${
-                                                                selected
-                                                                    ? "edit-package-option-selected"
-                                                                    : ""
-                                                            }`}
+                                                            className={`edit-package-option ${selected
+                                                                ? "edit-package-option-selected"
+                                                                : ""
+                                                                }`}
                                                         >
                                                             <div className="edit-package-option-main">
 

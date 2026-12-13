@@ -1,0 +1,589 @@
+/* =========================================================
+   HEADER
+========================================================= */
+
+.travel-purpose-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 24px;
+}
+
+.travel-purpose-header > div {
+    min-width: 0;
+}
+
+.travel-purpose-header h1 {
+    margin: 0;
+    color: #2d1048;
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.travel-purpose-header p {
+    margin: 7px 0 0;
+    color: #82758a;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.travel-purpose-add-btn {
+    flex-shrink: 0;
+    border: none;
+    border-radius: 9px;
+    padding: 12px 18px;
+    background: #32134e;
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.travel-purpose-add-btn:hover {
+    background: #431965;
+}
+
+
+/* =========================================================
+   TABLE CARD
+========================================================= */
+
+.travel-purpose-table-card {
+    width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: #ffffff;
+    border: 1px solid #e7e2e9;
+    border-radius: 14px;
+}
+
+.travel-purpose-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 18px;
+    border-bottom: 1px solid #e8e3ea;
+}
+
+.travel-purpose-count h2 {
+    margin: 0;
+    color: #2d1048;
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.travel-purpose-count p {
+    margin: 4px 0 0;
+    color: #82758a;
+    font-size: 13px;
+}
+
+.travel-purpose-filters {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.travel-purpose-search {
+    position: relative;
+    width: 260px;
+    max-width: 100%;
+}
+
+.travel-purpose-search-icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #8d8394;
+    font-size: 13px;
+    pointer-events: none;
+}
+
+.travel-purpose-search input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 34px 10px 36px;
+    border: 1px solid #d8d2dc;
+    border-radius: 8px;
+    outline: none;
+    background: #ffffff;
+    color: #2f2934;
+    font-family: inherit;
+    font-size: 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.travel-purpose-search input:focus {
+    border-color: #52206f;
+    box-shadow: 0 0 0 3px rgba(82, 32, 111, 0.08);
+}
+
+.travel-purpose-search-clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+    border: none;
+    background: transparent;
+    color: #8d8394;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.travel-purpose-status-filter {
+    padding: 10px 12px;
+    border: 1px solid #d8d2dc;
+    border-radius: 8px;
+    outline: none;
+    background: #ffffff;
+    color: #2f2934;
+    font-family: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.travel-purpose-status-filter:focus {
+    border-color: #52206f;
+    box-shadow: 0 0 0 3px rgba(82, 32, 111, 0.08);
+}
+
+.travel-purpose-table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.travel-purpose-table {
+    width: 100%;
+    min-width: 640px;
+    border-collapse: collapse;
+    border-spacing: 0;
+    background: #ffffff;
+}
+
+
+/* =========================================================
+   TABLE HEAD / BODY
+========================================================= */
+
+.travel-purpose-table thead {
+    background: #fbfafc;
+}
+
+.travel-purpose-table th {
+    padding: 16px 18px;
+    border-bottom: 1px solid #e8e3ea;
+    background: #fbfafc;
+    color: #4c4053;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: left;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.travel-purpose-table td {
+    padding: 16px 18px;
+    border-bottom: 1px solid #efebf1;
+    background: #ffffff;
+    color: #413647;
+    font-size: 14px;
+    vertical-align: middle;
+}
+
+.travel-purpose-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.travel-purpose-table tbody tr:hover td {
+    background: #fcfbfd;
+}
+
+.travel-purpose-name {
+    font-weight: 600;
+    color: #2f2236;
+}
+
+.travel-purpose-empty {
+    height: 130px;
+    padding: 38px 20px !important;
+    background: #ffffff !important;
+    color: #aaa0ae !important;
+    font-size: 14px !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+}
+
+
+/* =========================================================
+   STATUS
+========================================================= */
+
+.travel-purpose-status-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 72px;
+    padding: 6px 11px;
+    border: none;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.2s ease;
+}
+
+.travel-purpose-status-btn:hover {
+    opacity: 0.8;
+}
+
+.travel-purpose-status-btn.active {
+    background: #eafaf1;
+    color: #087a45;
+}
+
+.travel-purpose-status-btn.inactive {
+    background: #fff0f0;
+    color: #bf2929;
+}
+
+.travel-purpose-status-btn:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+
+/* =========================================================
+   ACTIONS
+========================================================= */
+
+.travel-purpose-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.travel-purpose-edit-btn,
+.travel-purpose-delete-btn {
+    padding: 7px 11px;
+    border-radius: 7px;
+    background: #ffffff;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.travel-purpose-edit-btn {
+    border: 1px solid #32134e;
+    color: #32134e;
+}
+
+.travel-purpose-edit-btn:hover {
+    background: #f8f3fb;
+}
+
+.travel-purpose-delete-btn {
+    border: 1px solid #f3c4c4;
+    color: #d32f2f;
+}
+
+.travel-purpose-delete-btn:hover {
+    background: #fff4f4;
+}
+
+
+/* =========================================================
+   PAGINATION
+========================================================= */
+
+.travel-purpose-pagination {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 16px 18px;
+    border-top: 1px solid #e8e3ea;
+    background: #ffffff;
+}
+
+
+/* =========================================================
+   MODAL
+========================================================= */
+
+.travel-purpose-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 20px;
+    background: rgba(20, 12, 27, 0.58);
+    backdrop-filter: blur(2px);
+}
+
+.travel-purpose-modal {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow: hidden;
+    background: #ffffff;
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+}
+
+.travel-purpose-modal-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 20px 22px;
+    border-bottom: 1px solid #e8e3ea;
+    background: #ffffff;
+}
+
+.travel-purpose-modal-header > div {
+    min-width: 0;
+}
+
+.travel-purpose-modal-header h2 {
+    margin: 0;
+    color: #29113f;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.travel-purpose-modal-header p {
+    margin: 5px 0 0;
+    color: #7c7382;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.travel-purpose-modal-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: #766d7c;
+    font-family: inherit;
+    font-size: 27px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.travel-purpose-modal-close:hover {
+    background: #f5f2f7;
+}
+
+.travel-purpose-modal-close:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.travel-purpose-modal-body {
+    flex: 1;
+    min-height: 0;
+    box-sizing: border-box;
+    padding: 22px;
+    overflow-y: auto;
+    background: #ffffff;
+}
+
+.travel-purpose-modal-footer {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 16px 22px;
+    border-top: 1px solid #e8e3ea;
+    background: #ffffff;
+}
+
+
+/* =========================================================
+   FORM
+========================================================= */
+
+.travel-purpose-form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+    margin-bottom: 16px;
+}
+
+.travel-purpose-form-group:last-child {
+    margin-bottom: 0;
+}
+
+.travel-purpose-form-group label {
+    color: #463d4b;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.travel-purpose-form-group input,
+.travel-purpose-form-group select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 11px;
+    border: 1px solid #d8d2dc;
+    border-radius: 8px;
+    outline: none;
+    background: #ffffff;
+    color: #2f2934;
+    font-family: inherit;
+    font-size: 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.travel-purpose-form-group input:focus,
+.travel-purpose-form-group select:focus {
+    border-color: #52206f;
+    box-shadow: 0 0 0 3px rgba(82, 32, 111, 0.08);
+}
+
+
+/* =========================================================
+   MODAL BUTTONS
+========================================================= */
+
+.travel-purpose-cancel-btn,
+.travel-purpose-save-btn {
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.travel-purpose-cancel-btn {
+    border: 1px solid #d5cfd9;
+    background: #ffffff;
+    color: #554c5b;
+}
+
+.travel-purpose-cancel-btn:hover {
+    background: #f8f7f9;
+}
+
+.travel-purpose-save-btn {
+    border: 1px solid #32134e;
+    background: #32134e;
+    color: #ffffff;
+}
+
+.travel-purpose-save-btn:hover {
+    background: #421963;
+}
+
+.travel-purpose-cancel-btn:disabled,
+.travel-purpose-save-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+
+/* =========================================================
+   SCROLLBAR
+========================================================= */
+
+.travel-purpose-table-wrapper::-webkit-scrollbar {
+    height: 8px;
+}
+
+.travel-purpose-table-wrapper::-webkit-scrollbar-track {
+    background: #f2eff4;
+}
+
+.travel-purpose-table-wrapper::-webkit-scrollbar-thumb {
+    background: #c9c1ce;
+    border-radius: 10px;
+}
+
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 768px) {
+    .travel-purpose-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 16px;
+    }
+
+    .travel-purpose-header h1 {
+        font-size: 23px;
+    }
+
+    .travel-purpose-add-btn {
+        width: 100%;
+    }
+
+    .travel-purpose-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .travel-purpose-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .travel-purpose-search {
+        width: 100%;
+    }
+
+    .travel-purpose-modal-overlay {
+        padding: 10px;
+    }
+
+    .travel-purpose-modal-header,
+    .travel-purpose-modal-body {
+        padding: 17px;
+    }
+
+    .travel-purpose-modal-footer {
+        padding: 14px 17px;
+    }
+}
+
+@media (max-width: 480px) {
+    .travel-purpose-modal-footer {
+        flex-direction: column-reverse;
+    }
+
+    .travel-purpose-cancel-btn,
+    .travel-purpose-save-btn {
+        width: 100%;
+    }
+}
