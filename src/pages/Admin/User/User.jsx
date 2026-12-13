@@ -25,6 +25,7 @@ const User = () => {
     const [statusUpdatingId, setStatusUpdatingId] =
         useState(null);
     const [page, setPage] = useState(1);
+    const [perPage, setPerPage] = useState(20);
     const [totalPages, setTotalPages] = useState(1);
     const [search, setSearch] = useState("");
     const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -53,21 +54,116 @@ const User = () => {
         const requestId = ++searchRequestId.current;
         try {
             setLoading(true);
-            const response =
-                debouncedSearch ? await searchUsersCms(debouncedSearch, page) : await getAllUsersCms(page);
+            const fetchPage = async (p) => {
+                if (!debouncedSearch) {
+                    return getAllUsersCms(p, perPage);
+                }
+                return searchUsersCms(debouncedSearch, p);
+            };
+
+            let firstRes;
+            let usedClientFilter = false;
+
+            try {
+                firstRes = await fetchPage(1);
+            } catch (searchErr) {
+                if (!debouncedSearch) throw searchErr;
+                // Fallback: if /users/cms/search returns 500 on backend, fetch all users and filter client-side
+                usedClientFilter = true;
+                firstRes = await getAllUsersCms(1, perPage);
+            }
+
             if (requestId !== searchRequestId.current) return;
-            if (response.data?.status) {
-                const responseData =
-                    response.data.data;
-                // Supports Laravel paginate()
-                setUsers(
-                    Array.isArray(responseData)
-                        ? responseData
-                        : responseData?.data || []
-                );
-                setTotalPages(
-                    responseData?.last_page || 1
-                );
+
+            if (firstRes.data?.status) {
+                const firstData = firstRes.data.data;
+
+                if (usedClientFilter) {
+                    let allRows = Array.isArray(firstData)
+                        ? firstData
+                        : firstData?.data || [];
+                    const lastPg = Number(firstData?.last_page) || 1;
+                    if (!Array.isArray(firstData) && lastPg > 1) {
+                        const rest = await Promise.all(
+                            Array.from({ length: lastPg - 1 }, (_, i) =>
+                                getAllUsersCms(i + 2, perPage)
+                            )
+                        );
+                        if (requestId !== searchRequestId.current) return;
+                        allRows = [
+                            ...allRows,
+                            ...rest.flatMap((r) => r?.data?.data?.data || []),
+                        ];
+                    }
+
+                    const q = debouncedSearch.toLowerCase();
+                    const filtered = allRows.filter((u) => {
+                        const fullName = getFullName(u).toLowerCase();
+                        const email = (u.email || "").toLowerCase();
+                        const phone = String(getPhone(u) || "").toLowerCase();
+                        const roleName = (
+                            u.role?.name ||
+                            u.role?.title ||
+                            ""
+                        ).toLowerCase();
+                        return (
+                            fullName.includes(q) ||
+                            email.includes(q) ||
+                            phone.includes(q) ||
+                            roleName.includes(q)
+                        );
+                    });
+
+                    const computedPages = Math.max(
+                        1,
+                        Math.ceil(filtered.length / perPage)
+                    );
+                    const start = (page - 1) * perPage;
+                    setUsers(filtered.slice(start, start + perPage));
+                    setTotalPages(computedPages);
+                } else if (Array.isArray(firstData)) {
+                    const computedPages = Math.max(1, Math.ceil(firstData.length / perPage));
+                    const start = (page - 1) * perPage;
+                    setUsers(firstData.slice(start, start + perPage));
+                    setTotalPages(computedPages);
+                } else {
+                    const backendPerPage = Number(firstData?.per_page) || firstData?.data?.length || 10;
+                    const backendTotal = Number(firstData?.total) || firstData?.data?.length || 0;
+                    const backendLastPage = Number(firstData?.last_page) || 1;
+
+                    // If backend honors per_page natively, fetch the requested page directly
+                    if (backendPerPage >= perPage || backendLastPage === 1) {
+                        const targetRes = page === 1 ? firstRes : await fetchPage(page);
+                        if (requestId !== searchRequestId.current) return;
+                        const targetData = targetRes.data?.data;
+                        setUsers(targetData?.data || []);
+                        setTotalPages(targetData?.last_page || 1);
+                    } else {
+                        // Backend uses smaller fixed page size (e.g. 10); aggregate needed pages for requested perPage slice
+                        const startIdx = (page - 1) * perPage;
+                        const endIdx = Math.min(startIdx + perPage, backendTotal);
+                        const startBackendPage = Math.floor(startIdx / backendPerPage) + 1;
+                        const endBackendPage = Math.max(
+                            startBackendPage,
+                            Math.ceil(endIdx / backendPerPage)
+                        );
+
+                        const pageNumbers = [];
+                        for (let p = startBackendPage; p <= Math.min(endBackendPage, backendLastPage); p += 1) {
+                            pageNumbers.push(p);
+                        }
+
+                        const responses = await Promise.all(
+                            pageNumbers.map((p) => (p === 1 ? Promise.resolve(firstRes) : fetchPage(p)))
+                        );
+                        if (requestId !== searchRequestId.current) return;
+
+                        const combined = responses.flatMap((r) => r?.data?.data?.data || []);
+                        const offsetInFirst = startIdx - (startBackendPage - 1) * backendPerPage;
+                        setUsers(combined.slice(offsetInFirst, offsetInFirst + perPage));
+                        setTotalPages(Math.max(1, Math.ceil(backendTotal / perPage)));
+                    }
+                }
             }
         } catch (error) {
             if (requestId !== searchRequestId.current) return;
@@ -89,7 +185,7 @@ const User = () => {
     };
     useEffect(() => {
         fetchUsers();
-    }, [page, debouncedSearch]);
+    }, [page, perPage, debouncedSearch]);
     // ==========================================
     // STATUS
     // ==========================================
@@ -248,7 +344,7 @@ const User = () => {
                                 </p>
                                 <div style={{ position: "relative", width: "100%", maxWidth: "320px" }}>
                                     <FaSearch style={{ position: "absolute", left: "13px", top: "50%", transform: "translateY(-50%)", color: "#777", pointerEvents: "none" }} />
-                                    <input type="text" value={search} onChange={handleSearchChange} placeholder="Search users..." aria-label="Search users" style={{ width: "100%", boxSizing: "border-box", padding: "11px 36px 11px 38px", border: "1px solid #ddd", borderRadius: "8px", fontSize: "14px", outlineColor: "#351255" }} />
+                                    <input type="text" value={search} onChange={handleSearchChange} placeholder="Search user by name or email..." aria-label="Search user by name or email" style={{ width: "100%", boxSizing: "border-box", padding: "11px 36px 11px 38px", border: "1px solid #ddd", borderRadius: "8px", fontSize: "14px", outlineColor: "#351255" }} />
                                     {search && (
                                         <button type="button" onClick={clearSearch} aria-label="Clear search" style={{ position: "absolute", right: "10px", top: "50%", transform: "translateY(-50%)", border: "none", background: "transparent", cursor: "pointer", color: "#777" }}>
                                             <FaTimes />
@@ -257,8 +353,14 @@ const User = () => {
                                 </div>
                             </div>
                             {loading ? (
-                                <div className="user-empty">
-                                    Loading...
+                                <div className="user-empty user-loading-state">
+                                    <span className="user-loading-spinner" />
+                                    <span>Loading</span>
+                                    <span className="user-loading-dots" aria-hidden="true">
+                                        <span>.</span>
+                                        <span>.</span>
+                                        <span>.</span>
+                                    </span>
                                 </div>
                             ) : users.length === 0 ? (
                                 <div className="user-empty">
@@ -284,7 +386,7 @@ const User = () => {
                                                     (user, index) => (
                                                         <tr key={user.id}>
                                                             <td>
-                                                                {(page - 1) * 10 +
+                                                                {(page - 1) * perPage +
                                                                     index +
                                                                     1}
                                                             </td>
@@ -396,13 +498,16 @@ const User = () => {
                                             </tbody>
                                         </table>
                                     </div>
-                                    {totalPages > 1 && (
-                                        <Pagination
-                                            page={page}
-                                            totalPages={totalPages}
-                                            onPageChange={setPage}
-                                        />
-                                    )}
+                                    <Pagination
+                                        page={page}
+                                        totalPages={totalPages}
+                                        onPageChange={setPage}
+                                        perPage={perPage}
+                                        onPerPageChange={(val) => {
+                                            setPerPage(val);
+                                            setPage(1);
+                                        }}
+                                    />
                                 </>
                             )}
                         </div>

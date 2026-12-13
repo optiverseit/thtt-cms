@@ -247,8 +247,10 @@ export const getPackagesByCategory = (categoryName) => {
 
 // USERS
 
-export const getAllUsersCms = (page = 1) => {
-    return axiosInstance.get(`/users/cms?page=${page}`);
+export const getAllUsersCms = (page = 1, perPage) => {
+    const params = { page };
+    if (perPage) params.per_page = perPage;
+    return axiosInstance.get("/users/cms", { params });
 };
 
 export const getActiveUsersCms = () => {
